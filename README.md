@@ -1,0 +1,72 @@
+# GECO — Backend
+
+API REST di GECO, gestionale multi-company per progetti, task, issue, timesheet,
+clienti, preventivi, fatture (con XML FatturaPA e PDF), dipendenti e
+pianificazione risorse.
+
+**Stack:** PHP 8.2+ · Slim 4 · PHP-DI · MeekroDB (MariaDB/MySQL) · JWT (HS256) · Monolog.
+Il frontend è nel repository [geco-frontend](https://github.com/superkekko/geco-frontend).
+
+## Avvio rapido
+
+```bash
+composer install --no-dev --optimize-autoloader
+cp .env.example .env            # poi compila i valori (vedi sotto)
+mysql -u root -p geco < sql/00-fresh-install.sql
+php bin/seed-first-superadmin.php
+```
+
+Il document root del web server deve essere la cartella **`public/`**: tutto il
+resto (`.env`, `vendor/`, `var/`, `data/`) non deve mai essere raggiungibile dal web.
+
+Per provarlo in locale: `php -S localhost:8080 -t public public/index.php`.
+
+## Configurazione (`.env`)
+
+| Variabile | Note |
+|-----------|------|
+| `APP_ENV` | `development` o `production`. In produzione gli errori non sono mostrati e il container DI è compilato |
+| `APP_URL` | URL pubblico **del frontend** (https, senza slash finale): serve ai link nelle email |
+| `DB_HOST` `DB_PORT` `DB_NAME` `DB_USER` `DB_PASSWORD` | Connessione al database |
+| `JWT_SECRET` | Almeno 32 caratteri casuali (`openssl rand -hex 32`); in produzione l'app non parte con un valore debole |
+| `JWT_EXPIRY_HOURS` `JWT_REFRESH_DAYS` | Durata access e refresh token |
+| `CORS_ORIGINS` | Origini del frontend ammesse, separate da virgola |
+| `MAX_FAILED_ATTEMPTS` | Tentativi di login prima del blocco dell'account |
+| `UPLOAD_PATH` `MAX_UPLOAD_MB` | Cartella e dimensione massima degli allegati |
+| `MAIL_*` | SMTP per primo accesso, reset password e notifiche |
+| `SAAS_PROVIDER_*` | Dati fiscali del gestore, per le fatture di abbonamento |
+
+Il file `.env` contiene segreti: non va mai committato né incluso nei pacchetti.
+
+## Job pianificati
+
+Una sola voce nel cron di sistema; i singoli job si gestiscono dal pannello SuperAdmin «Cron»:
+
+```
+* * * * * php /percorso/a/geco-backend/bin/cron-master.php
+```
+
+## Struttura
+
+```
+public/     index.php e .htaccess (unica cartella esposta)
+config/     dependencies.php (DI e settings), middleware.php, routes.php
+src/        Controllers, Services, Middleware
+bin/        cron-master, seed-first-superadmin, send-notifications, ...
+sql/        schema di installazione pulita
+resources/  template delle email
+vendor-extra/  dompdf, fatturapa, fakerphp (librerie non gestite da Composer)
+```
+
+## Documentazione
+
+- [`INSTALL.md`](INSTALL.md) — installazione completa, produzione, aggiornamenti, problemi frequenti
+- [`DEVELOPMENT.md`](DEVELOPMENT.md) — architettura, autorizzazioni, ricette per aggiungere endpoint, permessi, job
+- [`SECURITY-AUDIT.md`](SECURITY-AUDIT.md) — esito dell'audit di sicurezza e checklist pre-produzione
+- [`SEED-DATA.md`](SEED-DATA.md) — dati di prova (solo sviluppo)
+
+## Sicurezza
+
+Ogni query filtra per `company_id` e ogni risorsa passa da `AccessService`.
+Prima di andare in produzione segui la checklist in `SECURITY-AUDIT.md`
+(rotazione dei segreti, `APP_ENV=production`, HTTPS, permessi dei file).
