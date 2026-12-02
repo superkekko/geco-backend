@@ -1,0 +1,222 @@
+# GECO — Guida all'installazione
+
+Come installare GECO da zero (server di produzione o ambiente di test) e
+come metterlo in sicurezza. Per lavorare sul codice vedi
+[`DEVELOPMENT.md`](DEVELOPMENT.md); per l'uso dell'applicazione vedi
+`GUIDA-UTENTE.md` nel pacchetto frontend.
+
+GECO è composto da due parti indipendenti:
+
+| Parte | Cartella | Tecnologia | Build |
+|-------|----------|------------|-------|
+| Backend (API REST) | `geco-be` | PHP 8.2+, Slim 4, MySQL/MariaDB | `composer install` |
+| Frontend | `geco-fe` | Vue 3 + Tailwind via CDN, file statici | nessuno |
+
+## 1. Requisiti
+
+**Server backend**
+
+- PHP **8.2 o superiore** con le estensioni `pdo_mysql`, `mbstring` e `gd`
+  (la `gd` serve per il ritaglio degli avatar).
+- `allow_url_fopen` attivo e accesso in uscita a `date.nager.at`: il
+  calendario delle festività, usato dai timesheet, viene scaricato da lì e
+  poi tenuto in cache per 30 giorni.
+- MySQL 8 o MariaDB 10.5+.
+- [Composer](https://getcomposer.org/) per installare le dipendenze.
+- Apache con `mod_rewrite` (il file `public/.htaccess` è già pronto). Con
+  Nginx serve l'equivalente: inoltrare tutto ciò che non è un file a
+  `public/index.php`.
+
+**Server frontend**
+
+- Un qualsiasi web server statico. Nessun Node, nessuna build.
+- I browser degli utenti devono poter raggiungere `cdn.tailwindcss.com`,
+  `fonts.googleapis.com` e `unpkg.com` (da cui `index.html` carica Vue e Vue Router): senza
+  Internet lato utente l'interfaccia non si carica.
+
+**Email (consigliato)**: un account SMTP. Senza, l'app funziona ma non può
+spedire i link di primo accesso, il recupero password e il digest notifiche.
+
+## 2. Database
+
+```sql
+CREATE DATABASE geco CHARACTER SET utf8mb4;
+CREATE USER 'geco'@'%' IDENTIFIED BY '<password forte>';
+GRANT ALL ON geco.* TO 'geco'@'%';
+FLUSH PRIVILEGES;
+```
+
+Carica lo schema: **un solo file**, contiene tutte le tabelle e la
+registrazione dei 5 job cron.
+
+```
+mysql -u geco -p geco < geco-be/sql/00-fresh-install.sql
+```
+
+Non esiste un sistema di migrazioni: vedi in `DEVELOPMENT.md` come gestire
+le modifiche future allo schema.
+
+## 3. Backend
+
+```
+cd geco-be
+composer install --no-dev --optimize-autoloader
+cp .env.example .env
+mkdir -p data/upload var/log var/cache
+```
+
+Le cartelle `data/upload` (allegati) e `var/` (log e cache) devono essere
+**scrivibili dall'utente con cui gira PHP** (es. `www-data`).
+
+Il **document root** del web server deve puntare a `geco-be/public`, non alla
+radice del progetto: così `.env`, `src`, `sql` e `data` non sono raggiungibili
+via web.
+
+### Variabili del file `.env`
+
+| Variabile | Significato |
+|-----------|-------------|
+| `APP_ENV` | `development` in test, **`production` in produzione**. In produzione gli errori PHP non vengono mostrati a video e il container viene compilato in `var/cache`. |
+| `APP_URL` | URL pubblico del **frontend**, senza slash finale (es. `https://geco.miodominio.it`). Viene usato per costruire i link nelle email (`<APP_URL>/#/recupera-password/<token>`): se è sbagliato, i link ricevuti dagli utenti non funzionano. |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Credenziali create al punto 2. |
+| `JWT_SECRET` | Stringa lunga e casuale: `openssl rand -hex 32`. **Non riutilizzare mai** quella dell'esempio. Cambiarla disconnette tutti gli utenti. |
+| `JWT_EXPIRY_HOURS` / `JWT_REFRESH_DAYS` | Durata dell'access token (default 8 ore) e del refresh token (default 7 giorni). |
+| `CORS_ORIGINS` | URL del frontend, uguale a come lo scrive il browser (schema + host + porta). Più valori separati da virgola. |
+| `MAX_FAILED_ATTEMPTS` | Password errate consecutive dopo le quali l'account viene disattivato (default 5). |
+| `UPLOAD_PATH` / `MAX_UPLOAD_MB` | Cartella e limite per gli allegati. Se `UPLOAD_PATH` è vuoto usa `data/upload`. |
+| `MAIL_*` | SMTP per le email. Con `MAIL_HOST` vuoto gli invii vengono saltati e scritti nel log come warning, senza far fallire le richieste. |
+| `SAAS_PROVIDER_*` | Dati fiscali di chi gestisce la piattaforma: compaiono come emittente sulle fatture di abbonamento generate per i tenant. Compilali prima di creare la prima company. |
+
+Nota: `DB_ROOT_PASSWORD` presente in `.env.example` serve solo a un eventuale
+ambiente Docker e non è letta dall'applicazione.
+
+## 4. Primo SuperAdmin
+
+Il primo utente non può essere creato dall'interfaccia: si semina da riga di
+comando, una sola volta.
+
+```
+php bin/seed-first-superadmin.php <usr_id> "<nome>" <email>
+```
+
+Se l'SMTP è configurato arriva l'email con il link per scegliere la password;
+altrimenti il link viene **stampato a terminale** (valido 24 ore). Il comando
+è idempotente: si rifiuta di ripartire se un SuperAdmin esiste già.
+
+## 5. Frontend
+
+1. Copia il contenuto di `geco-fe` sul web server.
+2. In `js/config.js` imposta `API_BASE_URL` con l'URL pubblico delle API
+   (deve terminare con `/api`, es. `https://api.miodominio.it/api`).
+3. Verifica che l'indirizzo con cui gli utenti aprono il frontend sia
+   **identico** a `CORS_ORIGINS` (e a `APP_URL`) nel `.env` del backend.
+
+Il frontend usa la navigazione con `#` (es. `https://…/#/projects`): non
+richiede alcuna regola di rewrite sul web server.
+
+## 6. Cron: una sola voce
+
+Tutta la pianificazione è gestita dall'applicazione (pannello **Cron** del
+SuperAdmin). Nel cron di sistema serve **una sola riga**, ogni minuto:
+
+```
+* * * * * php /percorso/a/geco-be/bin/cron-master.php
+```
+
+L'utente che esegue il cron deve poter scrivere in `var/log` e leggere il
+`.env`. Su Synology: Pannello di controllo → Utilità di sistema → Pianificazione
+attività → Attività definita dall'utente → ricorrenza ogni minuto.
+
+I job registrati dallo schema (orari modificabili dal pannello Cron):
+
+| Job | Cosa fa | Orario iniziale |
+|-----|---------|-----------------|
+| `send-pending-mail` | Rispedisce le email di primo accesso/reset rimaste in sospeso | ogni 5 minuti |
+| `send-notifications` | Digest email delle notifiche | giorni feriali, 08:00 |
+| `cleanup-orphan-files` | Toglie dal disco gli allegati di record cancellati | ogni giorno, 02:30 |
+| `purge-project-forecasts` | Ripulisce i previsionali di progetto scaduti | ogni giorno, 03:00 |
+| `generate-saas-invoices` | Genera le fatture di abbonamento in scadenza | ogni giorno, 04:00 |
+
+Dopo il primo giro verifica dal pannello Cron (`/#/cron`, da SuperAdmin) che i
+5 job compaiano e che dopo la prima esecuzione lo stato non sia `idle`.
+
+## 7. Primo accesso e prima company
+
+1. Accedi come SuperAdmin.
+2. Da **Company** crea la prima company reale: vengono creati anche il suo
+   primo utente Admin (che riceve l'email di primo accesso) e la prima fattura
+   di abbonamento.
+3. L'Admin imposta la password dal link ricevuto e da lì gestisce autonomamente
+   utenti, clienti, progetti, ecc. (vedi `GUIDA-UTENTE.md`).
+
+## 8. Recupero password
+
+Funziona così, e va tenuto presente in fase di installazione:
+
+- Dalla pagina di login, **«Password dimenticata?»** apre una pagina in cui
+  l'utente inserisce la propria email. Per non rivelare quali email esistono,
+  l'app risponde sempre allo stesso modo.
+- Se l'email appartiene a un utente attivo, riceve un link
+  (`<APP_URL>/#/recupera-password/<token>`) **valido 24 ore**. Aprendolo sceglie
+  la nuova password (minimo 8 caratteri, con maiuscola, minuscola, numero e
+  carattere speciale).
+- La stessa pagina è usata dal link di **primo accesso** dei nuovi utenti.
+- Richiedere il reset chiude le sessioni aperte dell'utente. Completarlo azzera
+  anche il contatore dei tentativi di login falliti.
+- Se l'invio dell'email fallisce (SMTP giù), il job `send-pending-mail` riprova
+  finché il link non scade, senza generare un nuovo token.
+- Un utente **disattivato** (per esempio bloccato dopo troppi tentativi
+  errati) non può usare il recupero password: un Admin deve prima riattivarlo
+  da **Utenti** (campo *Attivo*).
+- Senza SMTP nessuna email parte: in emergenza un Admin può impostare la
+  password dell'utente dalla scheda **Utenti**.
+
+## 9. Checklist per la produzione
+
+- [ ] `APP_ENV=production`
+- [ ] `JWT_SECRET` nuovo e casuale
+- [ ] `APP_URL` e `CORS_ORIGINS` uguali all'indirizzo reale del frontend
+- [ ] HTTPS attivo su frontend e backend (in `public/.htaccess` c'è il redirect
+      HTTP→HTTPS già pronto ma commentato: decommentalo se serve)
+- [ ] Document root del backend = `public/`; `.env` fuori dalla portata del web
+- [ ] `bin/seed-fake-data.php` non presente sul server di produzione
+- [ ] Cron di sistema attivo e 5 job visibili nel pannello Cron
+- [ ] SMTP configurato e provato con un recupero password reale
+- [ ] Backup periodico del database **e** della cartella `data/upload`
+- [ ] Nessun file di test o di debug raggiungibile via web
+
+## 10. Aggiornare un'installazione esistente
+
+1. Backup di database e cartella `data/upload`.
+2. Sostituisci i file del backend (senza toccare `.env`, `data/`, `var/`) e
+   lancia `composer install --no-dev --optimize-autoloader`.
+3. Applica le eventuali modifiche allo schema. Per portare un database
+   esistente all'ultima pulizia (rimozione tabelle legacy e registrazione dei
+   job cron mancanti) esegui `sql/upgrade-2026_09-pulizia.sql`.
+4. Sostituisci i file del frontend. Se gli utenti vedono ancora la versione
+   vecchia, svuota la cache del browser (Ctrl+F5).
+5. Se hai attivato `APP_ENV=production` e cambiato le dipendenze, svuota
+   `var/cache`.
+
+## 11. Solo per sviluppo/test
+
+`bin/seed-fake-data.php` genera una company con dati fittizi. **Cancella i dati
+di test esistenti** (preserva sempre gli account SuperAdmin) e si rifiuta di
+girare se `APP_ENV` non è `development`. Dettagli in `SEED-DATA.md`.
+
+```
+php bin/seed-fake-data.php --size=demo --yes
+```
+
+## 12. Problemi frequenti
+
+| Sintomo | Causa probabile |
+|---------|-----------------|
+| Il frontend mostra errori di rete / CORS | `CORS_ORIGINS` non identico all'indirizzo del frontend (http/https, porta, `www`). |
+| I link nelle email non aprono la pagina giusta | `APP_URL` non punta al frontend. |
+| Le email non partono | `MAIL_HOST` vuoto o credenziali SMTP errate: guarda `var/log/app.log`. |
+| «Sessione scaduta» in continuazione | `JWT_SECRET` cambiato di recente, oppure orologio del server sfasato. |
+| Upload di allegati fallisce | `data/upload` non scrivibile, oppure file più grande di `MAX_UPLOAD_MB` / `upload_max_filesize` di PHP. |
+| I job non partono | Voce di cron mancante, oppure job disabilitato dal pannello Cron. |
+| Ogni richiesta risponde 404 | `mod_rewrite` non attivo o `AllowOverride` che blocca il `.htaccess`. |
+| Nessuna festività nei timesheet | Il server non raggiunge `date.nager.at` o `allow_url_fopen` è disattivato. |

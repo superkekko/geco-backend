@@ -1,0 +1,24 @@
+# Dipendenze
+/vendor/
+
+# Ambiente
+.env
+/data/secret.json
+
+# Cache e log
+/var/
+/data/*.log
+
+# Allegati caricati dagli utenti: dati reali, mai nel repository
+/data/upload/*
+!/data/upload/.gitkeep
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

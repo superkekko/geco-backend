@@ -1,0 +1,33 @@
+RewriteEngine On
+
+# Redirect HTTP -> HTTPS. Decommentare in produzione SOLO se Apache vede la
+# richiesta originale come http (non dietro a un reverse proxy/Cloudflare Tunnel
+# che termina TLS: in quel caso %{HTTPS} è sempre "off" e si genera un loop;
+# usare allora %{HTTP:X-Forwarded-Proto} !https al posto di %{HTTPS} off).
+# RewriteCond %{HTTPS} off
+# RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# Passa tutto a index.php (necessario per il routing di Slim 4)
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [QSA,L]
+
+# Header di sicurezza (richiede mod_headers; se assente, il blocco viene ignorato)
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "no-referrer"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    # Le risposte JSON (dati, token) non devono finire in cache di browser/proxy
+    Header always set Cache-Control "no-store"
+    # API pura: nessuna risorsa attiva ammessa nelle risposte
+    Header always set Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+    # HSTS: attivo solo quando la richiesta arriva in HTTPS
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" "expr=%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} == 'https'"
+</IfModule>
+
+# Niente listing di directory e niente file nascosti serviti per errore
+Options -Indexes
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
