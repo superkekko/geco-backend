@@ -43,7 +43,8 @@ class JwtMiddleware implements MiddlewareInterface
             return $this->unauthorized('Token non valido');
         } catch (BeforeValidException) {
             return $this->unauthorized('Token non ancora valido');
-        } catch (\UnexpectedValueException $e) {
+        } catch (\UnexpectedValueException | \DomainException) {
+            // Token malformato (es. JSON non valido nel payload): è un 401, non un errore del server
             return $this->unauthorized('Token non valido');
         }
         // Qualsiasi altra eccezione (errori PHP, container, ecc.)

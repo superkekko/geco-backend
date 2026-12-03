@@ -48,7 +48,7 @@ class ClientController extends BaseController
             return $this->badRequest($response, 'Dati non validi', $errors);
         }
         $client = $this->clientService->create($body, $user);
-        $this->eventService->addEvent('client_add', $client['id'], $user['usr_id']);
+        $this->eventService->addEvent('client_add', (int)$client['id'], $user['usr_id']);
         return $this->created($response, $client);
     }
 

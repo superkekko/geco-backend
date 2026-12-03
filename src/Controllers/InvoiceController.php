@@ -64,6 +64,10 @@ class InvoiceController extends BaseController
             return $this->badRequest($response, 'Dati non validi', $errors);
         }
 
+        if (!$this->accessService->referencesInCompany($user, $body, ['client_id' => 'client', 'id_progetto' => 'project'])) {
+            return $this->badRequest($response, 'Riferimento a un elemento non valido');
+        }
+
         $invoice = $this->invoiceService->create($body, $user);
 
         if ($invoice) {
@@ -86,6 +90,11 @@ class InvoiceController extends BaseController
 
         if (!$this->accessService->canAccessResource($user, $id, 'invoice')) {
             return $this->forbidden($response);
+        }
+
+        if (in_array($action, ['invoice', 'add-row', 'edit-row'], true)
+            && !$this->accessService->referencesInCompany($user, $body, ['client_id' => 'client', 'id_progetto' => 'project'])) {
+            return $this->badRequest($response, 'Riferimento a un elemento non valido');
         }
 
         return match ($action) {

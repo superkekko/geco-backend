@@ -196,7 +196,7 @@ class InvoiceService
     public function create(array $data, array $user): ?array
     {
         $numero = $this->generateNumber($user['company_id']);
-        $client = $this->db->queryFirstRow('SELECT * FROM client WHERE id = %i', (int)($data['client_id'] ?? 0));
+        $client = $this->db->queryFirstRow('SELECT * FROM client WHERE id = %i AND company_id = %i', (int)($data['client_id'] ?? 0), (int)$user['company_id']);
 
         if (!$client) {
             return null;
@@ -263,7 +263,7 @@ class InvoiceService
 
         // Se cambia il cliente, aggiorna lo snapshot
         if (!empty($data['client_id']) && (int)$data['client_id'] !== (int)$invoice['client_id']) {
-            $client = $this->db->queryFirstRow('SELECT * FROM client WHERE id = %i', (int)$data['client_id']);
+            $client = $this->db->queryFirstRow('SELECT * FROM client WHERE id = %i AND company_id = %i', (int)$data['client_id'], (int)$user['company_id']);
             if ($client) {
                 $fields += [
                     'client_id'        => $client['id'],

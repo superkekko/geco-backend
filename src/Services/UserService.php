@@ -639,7 +639,7 @@ class UserService
     }
 
     /** Ruoli assegnabili (stessi nomi di AccessService::$rolePermissions). */
-    private const VALID_GROUPS = [
+    public const VALID_GROUPS = [
         'SuperAdmin', 'Admin', 'Project Manager', 'Tech Leader', 'Project Supervisor',
         'Seller', 'Seller Supervisor', 'Accounting', 'Human Resource', 'User',
     ];

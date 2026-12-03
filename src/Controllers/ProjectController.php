@@ -71,6 +71,10 @@ class ProjectController extends BaseController
             return $this->badRequest($response, 'Dati non validi', $errors);
         }
 
+        if (!$this->accessService->referencesInCompany($user, $body, ['client_id' => 'client'])) {
+            return $this->badRequest($response, 'Riferimento a un elemento non valido');
+        }
+
         $project = $this->projectService->create($body, $user);
         $this->eventService->addEvent('project_add', (int)$project['id'], $user['usr_id']);
 
@@ -92,6 +96,10 @@ class ProjectController extends BaseController
 
         if (!empty($errors)) {
             return $this->badRequest($response, 'Dati non validi', $errors);
+        }
+
+        if (!$this->accessService->referencesInCompany($user, $body, ['client_id' => 'client'])) {
+            return $this->badRequest($response, 'Riferimento a un elemento non valido');
         }
 
         $project = $this->projectService->update($id, $body, $user);

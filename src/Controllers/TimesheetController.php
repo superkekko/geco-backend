@@ -95,6 +95,11 @@ class TimesheetController extends BaseController
         // autorizzato sopra: gli id arrivano dal body e non vanno mai
         // considerati fidati.
         $ts = $this->timesheetService;
+        if (in_array($action, ['add-entry', 'edit-entry'], true)
+            && !$this->accessService->referencesInCompany($user, $body, ['id_project' => 'project'])) {
+            return $this->badRequest($response, 'Riferimento a un elemento non valido');
+        }
+
         $foreign = match ($action) {
             'edit-entry', 'delete-entry' => !$ts->entryBelongsTo($id, (int) ($body['entry_id'] ?? 0)),
             'add-expense'                => !$ts->entryBelongsTo($id, (int) ($body['detail_id'] ?? 0)),

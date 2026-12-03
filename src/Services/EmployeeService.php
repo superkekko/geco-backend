@@ -184,10 +184,17 @@ class EmployeeService
     // Aggiorna i dati dell'account utente collegato al dipendente
     // (sede, scheduler, costo, ore lavorative, gruppo/ruolo)
     // ---------------------------------------------------------------
-    public function updateLinkedUser(int $userId, array $data, array $user): array
+    public function updateLinkedUser(int $employeeId, int $userId, array $data, array $user): array
     {
-        $existing = $this->db->queryFirstRow('SELECT * FROM user WHERE id = %i', $userId);
-        if (!$existing) {
+        // L'utente deve essere proprio quello collegato a questo dipendente, della
+        // stessa company (altrimenti un ruolo HR potrebbe modificare utenti altrui).
+        $existing = $this->db->queryFirstRow(
+            'SELECT u.* FROM user u
+             JOIN employee e ON e.usr_id = u.usr_id AND e.company_id = u.company_id
+             WHERE u.id = %i AND e.id = %i AND u.company_id = %i',
+            $userId, $employeeId, (int) $user['company_id']
+        );
+        if (!$existing || (str_contains((string) $existing['gruppo'], 'SuperAdmin') && !$this->hasGroup($user, 'SuperAdmin'))) {
             return ['success' => false, 'message' => 'Utente collegato non trovato', 'data' => null];
         }
 
@@ -201,7 +208,19 @@ class EmployeeService
         ], fn($v) => $v !== null);
 
         if (!empty($data['gruppo'])) {
-            $fields['gruppo'] = is_array($data['gruppo']) ? implode(',', $data['gruppo']) : $data['gruppo'];
+            $groups = is_array($data['gruppo']) ? $data['gruppo'] : explode(',', (string) $data['gruppo']);
+            $groups = array_values(array_filter(array_map('trim', array_map('strval', $groups))));
+            // Ruoli noti; solo SuperAdmin assegna SuperAdmin, e solo Admin/SuperAdmin assegnano Admin
+            // (altrimenti un ruolo HR potrebbe promuovere sé stesso o altri ad amministratore).
+            foreach ($groups as $g) {
+                $forbidden = !in_array($g, UserService::VALID_GROUPS, true)
+                    || ($g === 'SuperAdmin' && !$this->hasGroup($user, 'SuperAdmin'))
+                    || ($g === 'Admin' && !$this->hasGroup($user, 'SuperAdmin') && !$this->hasGroup($user, 'Admin'));
+                if ($forbidden) {
+                    return ['success' => false, 'message' => "Ruolo non assegnabile: '{$g}'", 'data' => null];
+                }
+            }
+            $fields['gruppo'] = implode(',', $groups);
         }
 
         if (!empty($fields)) {
@@ -214,6 +233,12 @@ class EmployeeService
     // ---------------------------------------------------------------
     // Cambio stato — allinea la validità dell'account utente collegato
     // ---------------------------------------------------------------
+    private function hasGroup(array $user, string $group): bool
+    {
+        $groups = array_map('trim', explode(',', (string) ($user['group'] ?? '')));
+        return in_array($group, $groups, true);
+    }
+
     public function changeStatus(int $id, string $status, array $user): ?array
     {
         $this->db->update('employee', [
@@ -222,7 +247,7 @@ class EmployeeService
         ], 'id=%i', $id);
 
         $userId = $this->db->queryFirstField(
-            'SELECT u.id FROM employee e LEFT JOIN user u ON u.usr_id = e.usr_id WHERE e.id = %i', $id
+            'SELECT u.id FROM employee e LEFT JOIN user u ON u.usr_id = e.usr_id AND u.company_id = e.company_id WHERE e.id = %i AND e.company_id = %i', $id, (int) $user['company_id']
         );
 
         if (!empty($userId)) {

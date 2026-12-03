@@ -49,8 +49,11 @@ class EmployeeController extends BaseController
         if (!empty($errors)) {
             return $this->badRequest($response, 'Dati non validi', $errors);
         }
+        if (!$this->accessService->userLinkableInCompany($user, $body['usr_id'] ?? null)) {
+            return $this->badRequest($response, 'Utente da collegare non valido');
+        }
         $employee = $this->employeeService->create($body, $user);
-        $this->eventService->addEvent('employee_add', $employee['id'], $user['usr_id']);
+        $this->eventService->addEvent('employee_add', (int)$employee['id'], $user['usr_id']);
         return $this->created($response, $employee);
     }
 
@@ -65,6 +68,10 @@ class EmployeeController extends BaseController
 
         if (!$this->accessService->canAccessResource($user, $id, 'employee')) {
             return $this->forbidden($response);
+        }
+
+        if ($action === 'employee' && !$this->accessService->userLinkableInCompany($user, $body['usr_id'] ?? null)) {
+            return $this->badRequest($response, 'Utente da collegare non valido');
         }
 
         return match ($action) {
@@ -124,7 +131,7 @@ class EmployeeController extends BaseController
         if (empty($body['user_id'])) {
             return $this->badRequest($response, 'user_id obbligatorio');
         }
-        $result = $this->employeeService->updateLinkedUser((int) $body['user_id'], $body, $user);
+        $result = $this->employeeService->updateLinkedUser($employeeId, (int) $body['user_id'], $body, $user);
         if (!$result['success']) {
             return $this->notFound($response, $result['message']);
         }

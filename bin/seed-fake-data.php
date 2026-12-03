@@ -189,6 +189,15 @@ if (!$companyResult['success']) fail('creazione company', $companyResult['messag
 
 $company = $companyResult['data'];
 $companyId = (int) $company['id'];
+
+// CompanyService::create() crea l'admin senza password (link di primo accesso
+// via mail): per i dati di prova gli diamo subito la password demo.
+$db->update('user', [
+    'passwd_hash'        => password_hash(DEMO_PASSWORD, PASSWORD_BCRYPT, ['cost' => 12]),
+    'reset_password'     => 0,
+    'token_reset'        => null,
+    'token_reset_expire' => null,
+], 'usr_id=%s', $companyData['reference_user']);
 echo "  \xE2\x9C\x93 Company #{$companyId} creata, admin '{$companyData['reference_user']}' (password: " . DEMO_PASSWORD . ")\n";
 
 // Da qui in poi si opera "come" l'admin appena creato, dentro la nuova company.

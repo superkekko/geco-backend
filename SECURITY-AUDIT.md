@@ -1,7 +1,7 @@
 # GECO — Rapporto di audit di sicurezza pre-produzione
 
-Data: 2 dicembre 2026 · Ambito: `geco-be` (PHP 8.2 / Slim 4 / MeekroDB) e `geco-fe` (Vue 3, nessuna build).
-Metodo: lettura del codice (autenticazione, autorizzazioni, upload, servizi principali, frontend), ricerche mirate di pattern a rischio, lint PHP di tutti i file, test mirati sulle funzioni corrette. **Non è stato possibile provare l'app contro un database reale né eseguire `composer audit`** (vedi «Limiti dell'audit»).
+Data: 2-3 dicembre 2026 · Ambito: `geco-be` (PHP 8.2 / Slim 4 / MeekroDB) e `geco-fe` (Vue 3, nessuna build).
+Metodo: lettura del codice (autenticazione, autorizzazioni, upload, servizi, frontend), ricerche mirate di pattern a rischio, lint PHP di tutti i file e una **suite di test end-to-end** (`tests/security/`, 73 controlli) eseguita contro il backend reale con un MariaDB di prova e dati demo, con due company e un SuperAdmin. **Non è stato possibile eseguire `composer audit`** dalla sessione di lavoro (Packagist non raggiungibile): lo esegue la CI di GitHub (vedi «Limiti dell'audit»).
 
 ## Esito in breve
 
@@ -29,6 +29,10 @@ Il problema vero era l'**isolamento tra company**: più endpoint accettavano id 
 | 16 | Bassa | Nome file nell'header `Content-Disposition` non ripulito; mancava `nosniff` | Corretto |
 | 17 | Bug | Dashboard: conteggi timesheet sempre 0 (`'year_month'` letterale, colonna reale `period`) | Corretto |
 | 18 | Bassa | dompdf 1.2.1 (vecchio) in `vendor-extra/` | Raccomandazione |
+| 19 | Alta | Creando task, issue, progetti, preventivi, fatture, pianificazioni o righe timesheet si poteva indicare l'id di un cliente/progetto/task di **un'altra company**; la fattura copiava l'anagrafica di quel cliente (fuga di dati) | Corretto |
+| 20 | Critica | Ruolo **Human Resource**: `PUT /api/employees/{id}` con `action=user` modificava **qualsiasi utente di qualsiasi company** e ne cambiava il ruolo (anche in SuperAdmin); un dipendente poteva essere collegato a utenti di altre company, e il cambio stato ne attivava/disattivava l'account | Corretto |
+| 21 | Media | Refresh token riutilizzabile entro il secondo successivo alla rotazione (`>=` al posto di `>`) | Corretto |
+| 22 | Bassa | JWT malformato (es. `abc.def.ghi`) causava un 500 invece di un 401; creare cliente, issue o dipendente restituiva 500 (id stringa con `strict_types`) dopo aver già inserito il record; il seed non assegnava la password all'admin demo; destinatari email non validati nel mailer SMTP | Corretto |
 
 ## Dettaglio delle correzioni
 
@@ -52,9 +56,15 @@ Il problema vero era l'**isolamento tra company**: più endpoint accettavano id 
 - Log: al posto di username/email si registra `usr_id`; messaggio JWT generico.
 - IP per `login_log`: se `X-Forwarded-For` non è un IP valido si usa `REMOTE_ADDR`.
 
+### 19–20. Riferimenti e dipendenti
+- Nuovo `AccessService::referencesInCompany()`: i campi `client_id`, `id_progetto`, `id_padre`, `id_task`, `id_project`, `project` devono puntare a record della stessa company, altrimenti 400 «Riferimento a un elemento non valido». Applicato a task, issue, progetti, preventivi, fatture (anche righe), pianificazioni, righe timesheet. Le query cliente di `InvoiceService` sono inoltre filtrate per company (difesa in profondità).
+- `EmployeeService::updateLinkedUser()`: l'utente deve essere quello collegato **a quel dipendente** e della stessa company; i ruoli devono essere noti; `SuperAdmin` lo assegna solo un SuperAdmin e `Admin` solo Admin/SuperAdmin. Il collegamento `usr_id` di un dipendente richiede un utente della stessa company e non SuperAdmin. `changeStatus` agisce solo sull'utente della stessa company.
+- Nota di comportamento: il ruolo Human Resource non può più assegnare `Admin`. Se serve, va concesso esplicitamente.
+
 ### 8, 13, 16, 17. Altro backend
 - `HolidayService`: `sede` ridotta a codice paese a 2 lettere (`"Trento (IT)"` → `IT`, altrimenti `IT`); i risultati vuoti per errore di rete non vengono più salvati in cache per 30 giorni. Effetto collaterale utile: prima `"Trento (IT)"` non produceva mai festività.
 - `AccessService::getEmployeeIds` ritorna `[]` per i ruoli senza accesso.
+- `AuthService`: il refresh token ruotato non è più riutilizzabile (`token_expire > NOW()`); `JwtMiddleware` risponde 401 anche per token con payload non decodificabile; `addEvent` riceve sempre un `int`; `SmtpMailer` scarta destinatari non validi (niente iniezione di comandi SMTP); `bin/seed-fake-data.php` assegna la password all'admin demo.
 - `FileController::download`: nome file ripulito, `filename*` UTF-8, `X-Content-Type-Options: nosniff`.
 - `DashboardService`: `period = ?` e `LEFT(t.period, 4) = ?` al posto di `'year_month'` / `YEAR('year_month')`.
 
@@ -89,18 +99,18 @@ Il problema vero era l'**isolamento tra company**: più endpoint accettavano id 
 - **dompdf 1.2.1** (`vendor-extra/`): vecchio; aggiorna alla 3.x. `isRemoteEnabled` è già `false` (corretto).
 - **Dipendenze Composer**: eseguire `composer audit` dove la rete lo consente e aggiornare periodicamente. Versioni nel lock: slim 4.15.2, slim/psr7 1.8.0, firebase/php-jwt 7.1.0, monolog 3.10.0, php-di 7.1.1, meekrodb 3.1.5, respect/validation 2.4.12.
 - **Log**: in produzione il livello è Warning (bene); configura la rotazione (`RotatingFileHandler`) e verifica che `var/log` non sia esposto.
-- **Test automatici** sull'isolamento tra company: sono la rete di sicurezza contro le regressioni di questa categoria.
+- **Test automatici**: `tests/security/` (vedi README) e il workflow `.github/workflows/ci.yml` li eseguono a ogni push insieme a lint PHP e `composer audit`. Ogni nuovo endpoint che riceve id dal client dovrebbe avere un caso di test «utente di un'altra company».
 
 ## Limiti dell'audit
 
-- Non ho eseguito l'app né le query su un database: le correzioni sono verificate con lint PHP, test unitari mirati (normalizzazione paese, hash fittizio, sanificazione nome file, firme dei metodi) e rilettura. Serve un giro di prova funzionale (login, creazione utente, note, timesheet, download file, dashboard).
-- `composer audit` non eseguibile (Packagist non raggiungibile dalla sessione): le librerie vanno controllate sul tuo lato.
-- Letti per intero o in gran parte: autenticazione, middleware, `AccessService`, `UserService`, `FileController/Service`, controller principali, rotte, frontend (client HTTP, store, ricerca sink). **Non approfonditi**: `MailService`/mailer SMTP (header injection), `CronService`, `InvoiceXmlService`, `ProjectService`, `ScheduleService`, `EmployeeService`, `ExportService` oltre alle query, e il codice in `vendor-extra/`. Il pattern «id dal body non legato al genitore» andrebbe cercato anche in questi servizi.
+- Le correzioni sono verificate con una suite end-to-end (73 controlli) su MariaDB 10.11, PHP 8.2 e dati demo, in modalità `development`; la guardia sul segreto JWT è stata provata anche in `production`. Non è stato provato un giro completo da browser col frontend, né l'invio reale delle email.
+- `composer audit` non eseguibile dalla sessione (Packagist non raggiungibile): lo esegue la CI di GitHub. Se segnala vulnerabilità, vanno aggiornate le librerie indicate.
+- Letti per intero o in gran parte: autenticazione, middleware, `AccessService`, `UserService`, `EmployeeService`, `FileController/Service`, controller principali, rotte, `ScheduleService`, `ExportService` (query), `SmtpMailer`, frontend (client HTTP, store, ricerca sink). **Non approfonditi**: `CronService` (nessuna esecuzione di comandi esterni trovata), `InvoiceXmlService`, `ProjectService`/`TimesheetService` oltre ai punti citati, e il codice in `vendor-extra/` (a parte la versione di dompdf).
 - Nessun test di penetrazione dinamico, nessuna verifica della configurazione reale di Synology/Cloudflare.
 
 ## File modificati
 
-Backend: `public/index.php`, `public/.htaccess`, `.gitignore`, `data/upload/.gitkeep`, `SECURITY-AUDIT.md`;
+Backend: `public/index.php`, `public/.htaccess`, `.gitignore`, `data/upload/.gitkeep`, `SECURITY-AUDIT.md`, `tests/security/*`, `.github/*`, `bin/seed-fake-data.php`, `src/Mail/SmtpMailer.php`;
 `src/Controllers/{Auth,Client,Employee,File,Issue,Quotation,Task,Timesheet}Controller.php`;
 `src/Middleware/JwtMiddleware.php`;
 `src/Services/{Access,Auth,Client,Dashboard,Employee,Holiday,Invoice,Issue,Quotation,Task,Timesheet,User}Service.php`.

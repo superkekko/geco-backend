@@ -47,6 +47,9 @@ class TaskController extends BaseController
         if (!empty($errors)) {
             return $this->badRequest($response, 'Dati non validi', $errors);
         }
+        if (!$this->accessService->referencesInCompany($user, $body, ['id_progetto' => 'project', 'id_padre' => 'task'])) {
+            return $this->badRequest($response, 'Riferimento a un elemento non valido');
+        }
         $task = $this->taskService->create($body, $user);
         $this->eventService->addEvent('task_add', (int)$task['id'], $user['usr_id']);
         return $this->created($response, $task);
@@ -63,6 +66,10 @@ class TaskController extends BaseController
 
         if (!$this->accessService->canAccessResource($user, $id, 'task')) {
             return $this->forbidden($response);
+        }
+
+        if ($action === 'task' && !$this->accessService->referencesInCompany($user, $body, ['id_progetto' => 'project', 'id_padre' => 'task'])) {
+            return $this->badRequest($response, 'Riferimento a un elemento non valido');
         }
 
         return match ($action) {

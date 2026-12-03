@@ -32,6 +32,50 @@ class AccessService
         'User'               => ['timesheet-add', 'user-view'],
     ];
 
+    /** Tabelle a cui un record può fare riferimento (tutte con colonna company_id). */
+    private const REFERENCE_TABLES = ['client', 'project', 'task', 'issue'];
+
+    /**
+     * I riferimenti a altri record (cliente, progetto, task padre...) arrivano
+     * dal client e devono puntare a record della stessa company dell'utente:
+     * altrimenti si potrebbero collegare o copiare dati di un'altra company.
+     *
+     * @param array<string,string> $map  campo del body => tabella referenziata
+     */
+    /** L'utente (usr_id) esiste nella company e non è un SuperAdmin: può essere collegato a un dipendente. */
+    public function userLinkableInCompany(array $user, mixed $usrId): bool
+    {
+        if ($usrId === null || $usrId === '') {
+            return true;
+        }
+        $row = $this->db->queryFirstRow(
+            'SELECT gruppo FROM user WHERE usr_id = %s AND company_id = %i', (string) $usrId, (int) $user['company_id']
+        );
+        return $row !== null && !str_contains((string) $row['gruppo'], 'SuperAdmin');
+    }
+
+    public function referencesInCompany(array $user, array $data, array $map): bool
+    {
+        $companyId = (int) $user['company_id'];
+        foreach ($map as $field => $table) {
+            if (!in_array($table, self::REFERENCE_TABLES, true)) {
+                return false;
+            }
+            $value = $data[$field] ?? null;
+            if ($value === null || $value === '' || (int) $value === 0) {
+                continue;
+            }
+            $found = (int) $this->db->queryFirstField(
+                "SELECT COUNT(1) FROM `{$table}` WHERE id = %i AND company_id = %i",
+                (int) $value, $companyId
+            );
+            if ($found === 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public function __construct(
         private readonly MeekroDB $db,
     ) {}

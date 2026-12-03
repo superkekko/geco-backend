@@ -47,8 +47,11 @@ class IssueController extends BaseController
         if (!empty($errors)) {
             return $this->badRequest($response, 'Dati non validi', $errors);
         }
+        if (!$this->accessService->referencesInCompany($user, $body, ['id_progetto' => 'project', 'id_task' => 'task', 'id_padre' => 'issue'])) {
+            return $this->badRequest($response, 'Riferimento a un elemento non valido');
+        }
         $issue = $this->issueService->create($body, $user);
-        $this->eventService->addEvent('issue_add', $issue['id'], $user['usr_id']);
+        $this->eventService->addEvent('issue_add', (int)$issue['id'], $user['usr_id']);
         return $this->created($response, $issue);
     }
 
@@ -63,6 +66,10 @@ class IssueController extends BaseController
 
         if (!$this->accessService->canAccessResource($user, $id, 'issue')) {
             return $this->forbidden($response);
+        }
+
+        if ($action === 'issue' && !$this->accessService->referencesInCompany($user, $body, ['id_progetto' => 'project', 'id_task' => 'task', 'id_padre' => 'issue'])) {
+            return $this->badRequest($response, 'Riferimento a un elemento non valido');
         }
 
         return match ($action) {

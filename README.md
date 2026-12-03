@@ -58,6 +58,19 @@ resources/  template delle email
 vendor-extra/  dompdf, fatturapa, fakerphp (librerie non gestite da Composer)
 ```
 
+## Test
+
+I test di sicurezza (isolamento tra company, privilegi, sessioni, reset password, upload) sono
+end-to-end: avviano il backend su un database **di prova** e lo interrogano via HTTP.
+
+```bash
+# .env con APP_ENV=development e DB di prova con lo schema già caricato
+GECO_TEST_DB_OK=1 MYSQL_CMD="mysql -uroot -p… geco" tests/security/run.sh
+```
+
+Attenzione: lo script cancella e rigenera i dati del DB configurato. Gli stessi test girano
+su GitHub Actions (`.github/workflows/ci.yml`) insieme a lint PHP e `composer audit`.
+
 ## Documentazione
 
 - [`INSTALL.md`](INSTALL.md) — installazione completa, produzione, aggiornamenti, problemi frequenti

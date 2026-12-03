@@ -41,7 +41,12 @@ class SmtpMailer
      */
     public function send(array $toAddresses, string $subject, string $htmlBody): bool
     {
+        // Difesa contro l'iniezione di header/comandi SMTP: i destinatari finiscono
+        // in "RCPT TO" e nell'header "To", quindi devono essere indirizzi validi
+        // (FILTER_VALIDATE_EMAIL rifiuta CR/LF e spazi).
+        $toAddresses = array_values(array_filter($toAddresses, fn($a) => is_string($a) && filter_var($a, FILTER_VALIDATE_EMAIL) !== false));
         if (empty($toAddresses)) {
+            $this->lastError = 'Nessun destinatario valido';
             return false;
         }
 

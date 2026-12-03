@@ -37,6 +37,9 @@ class ScheduleController extends BaseController
         if (!empty($errors)) {
             return $this->badRequest($response, 'Dati non validi', $errors);
         }
+        if (!$this->accessService->referencesInCompany($user, $body, ['project' => 'project'])) {
+            return $this->badRequest($response, 'Riferimento a un elemento non valido');
+        }
         $schedule = $this->scheduleService->create($body, $user);
         $this->eventService->addEvent('schedule_add', (int)$schedule['id'], $user['usr_id']);
         return $this->created($response, $schedule);
@@ -61,6 +64,9 @@ class ScheduleController extends BaseController
             return $this->badRequest($response, 'Dati non validi', $errors);
         }
 
+        if (!$this->accessService->referencesInCompany($user, $body, ['project' => 'project'])) {
+            return $this->badRequest($response, 'Riferimento a un elemento non valido');
+        }
         $schedule = $this->scheduleService->update($id, $body, $user);
         return $schedule ? $this->ok($response, $schedule) : $this->notFound($response);
     }

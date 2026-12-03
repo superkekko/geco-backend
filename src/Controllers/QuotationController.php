@@ -50,6 +50,10 @@ class QuotationController extends BaseController
         if (!empty($errors)) {
             return $this->badRequest($response, 'Dati non validi', $errors);
         }
+        if (!$this->accessService->referencesInCompany($user, $body, ['client_id' => 'client'])) {
+            return $this->badRequest($response, 'Riferimento a un elemento non valido');
+        }
+
         return $this->created($response, $this->quotationService->create($body, $user));
     }
 
@@ -64,6 +68,10 @@ class QuotationController extends BaseController
 
         if (!$this->accessService->canAccessResource($user, $id, 'quotation')) {
             return $this->forbidden($response);
+        }
+
+        if ($action === 'quotation' && !$this->accessService->referencesInCompany($user, $body, ['client_id' => 'client'])) {
+            return $this->badRequest($response, 'Riferimento a un elemento non valido');
         }
 
         return match ($action) {

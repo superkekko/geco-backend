@@ -101,7 +101,7 @@ class AuthService
     public function refreshTokens(string $refreshToken): ?array
     {
         $session = $this->db->queryFirstRow(
-            'SELECT * FROM user_session WHERE token = %s AND token_expire >= NOW()',
+            'SELECT * FROM user_session WHERE token = %s AND token_expire > NOW()',
             self::hashToken($refreshToken)
         );
 
