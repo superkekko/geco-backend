@@ -52,6 +52,12 @@ abstract class BaseController
         return $this->json($response, ['error' => $message], 401);
     }
 
+    protected function tooManyRequests(ResponseInterface $response, int $retryMinutes): ResponseInterface
+    {
+        return $this->json($response, ['error' => "Troppe richieste. Riprova tra {$retryMinutes} minuti"], 429)
+            ->withHeader('Retry-After', (string) ($retryMinutes * 60));
+    }
+
     protected function forbidden(ResponseInterface $response, string $message = 'Accesso negato'): ResponseInterface
     {
         return $this->json($response, ['error' => $message], 403);

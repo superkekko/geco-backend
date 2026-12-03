@@ -71,6 +71,7 @@ jobs:
           JWT_REFRESH_DAYS=7
           CORS_ORIGINS=http://localhost:5173
           MAX_FAILED_ATTEMPTS=5
+          CLIENT_IP_HEADER=
           MAX_UPLOAD_MB=5
           ENVEOF
       - name: Test di sicurezza

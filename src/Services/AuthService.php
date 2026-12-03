@@ -11,6 +11,10 @@ use Psr\Log\LoggerInterface;
 class AuthService
 {
     /** Hash bcrypt (cost 12) di un valore casuale: serve solo per uniformare i tempi di login. */
+    /** Richieste di reset password consentite per IP (nella finestra) e per email (in un'ora). */
+    private const FORGOT_MAX_PER_IP         = 5;
+    private const FORGOT_MAX_PER_EMAIL_HOUR = 3;
+
     private const DUMMY_HASH = '$2y$12$5QTDDOLGeWmRv28sqqxgsOntD/5SlJZUuIrdKcsQTG.81QIQeBEyu';
 
     public function __construct(
@@ -25,8 +29,20 @@ class AuthService
     // ---------------------------------------------------------------
     public function attempt(string $username, string $password, array $context = []): array
     {
+        $ip     = (string) ($context['ip'] ?? 'unknown');
+        $window = $this->settings['app']['rate_limit_window_minutes'];
+
+        // Rate limit per IP: troppi login falliti dallo stesso indirizzo → 429
+        if ($this->countAttempts('login', 'ip', $ip, $window) >= $this->settings['app']['rate_limit_login_per_ip']) {
+            return ['status' => 'throttled', 'retry_minutes' => $window];
+        }
+
+        // is_locked / lock_minutes sono calcolati dal DB (stesso orologio di locked_until)
         $user = $this->db->queryFirstRow(
-            'SELECT * FROM user WHERE usr_id = %s AND valid = 1',
+            'SELECT *,
+                    (locked_until IS NOT NULL AND locked_until > NOW()) AS is_locked,
+                    GREATEST(1, CEIL(TIMESTAMPDIFF(SECOND, NOW(), locked_until) / 60)) AS lock_minutes
+             FROM user WHERE usr_id = %s AND valid = 1',
             $username
         );
 
@@ -34,11 +50,19 @@ class AuthService
             // Verifica fittizia: tempo di risposta simile a quello di un utente
             // esistente, così non si distingue "utente inesistente" da "password errata".
             password_verify($password, self::DUMMY_HASH);
+            $this->recordAttempt('login', $ip);
             $this->logger->info('Login fallito: utente non trovato');
             return ['status' => 'invalid'];
         }
 
+        // Account bloccato temporaneamente: nemmeno con la password giusta si entra
+        // (altrimenti il blocco non fermerebbe chi sta indovinando la password).
+        if ((int) $user['is_locked'] === 1) {
+            return ['status' => 'locked', 'retry_minutes' => (int) $user['lock_minutes']];
+        }
+
         if (!password_verify($password, $user['passwd_hash'] ?? '')) {
+            $this->recordAttempt('login', $ip);
             $this->handleFailedAttempt($user, $username);
             return ['status' => 'invalid'];
         }
@@ -55,6 +79,7 @@ class AuthService
 
         $this->db->update('user', [
             'failed_attempt'         => 0,
+            'locked_until'           => null,
             'push_notification_time' => $this->db->sqleval('NOW()'),
         ], 'usr_id=%s', $user['usr_id']);
 
@@ -139,15 +164,34 @@ class AuthService
     // ---------------------------------------------------------------
     // Reset password — richiesta
     // ---------------------------------------------------------------
-    public function requestPasswordReset(string $email): void
+    /**
+     * Ritorna 'throttled' se l'IP ha fatto troppe richieste, altrimenti 'ok'
+     * (anche quando l'email non esiste o è oltre il limite per email: la
+     * risposta non deve rivelare nulla sull'esistenza dell'account).
+     */
+    public function requestPasswordReset(string $email, string $ip = 'unknown'): string
     {
+        $window = $this->settings['app']['rate_limit_window_minutes'];
+        if ($this->countAttempts('forgot', 'ip', $ip, $window) >= self::FORGOT_MAX_PER_IP) {
+            return 'throttled';
+        }
+
+        $email = strtolower($email);
+        $recentForEmail = $this->countAttempts('forgot', 'subject', $email, 60);
+        $this->recordAttempt('forgot', $ip, $email);
+        if ($recentForEmail >= self::FORGOT_MAX_PER_EMAIL_HOUR) {
+            // Anti mail-bombing e anti chiusura continua delle sessioni altrui
+            $this->logger->info('Reset password: limite per email raggiunto');
+            return 'ok';
+        }
+
         $user = $this->db->queryFirstRow(
             'SELECT usr_id, name FROM user WHERE email = %s AND valid = 1',
             $email
         );
 
         if (empty($user)) {
-            return; // Non rivela se l'email esiste
+            return 'ok'; // Non rivela se l'email esiste
         }
 
         $token = bin2hex(random_bytes(32));
@@ -169,6 +213,8 @@ class AuthService
         }
 
         $this->logger->info('Reset password richiesto', ['usr_id' => $user['usr_id'], 'mail_sent' => $sent]);
+
+        return 'ok';
     }
 
     // ---------------------------------------------------------------
@@ -193,6 +239,7 @@ class AuthService
             'token_reset'        => null,
             'token_reset_expire' => null,
             'failed_attempt'     => 0,
+            'locked_until'       => null,
             'passwd_hash'        => password_hash($newPassword, PASSWORD_BCRYPT, ['cost' => 12]),
         ], 'usr_id=%s', $usrId);
 
@@ -206,6 +253,37 @@ class AuthService
     // Privati
     // ---------------------------------------------------------------
 
+    /** Tentativi (falliti) registrati in `login_attempt` negli ultimi $minutes minuti. */
+    private function countAttempts(string $kind, string $column, string $value, int $minutes): int
+    {
+        if (!in_array($column, ['ip', 'subject'], true)) {
+            return 0;
+        }
+        try {
+            return (int) $this->db->queryFirstField(
+                "SELECT COUNT(*) FROM login_attempt
+                 WHERE kind = %s AND {$column} = %s AND tms_ins > DATE_SUB(NOW(), INTERVAL %i MINUTE)",
+                $kind, $value, $minutes
+            );
+        } catch (\Throwable $e) {
+            // Tabella assente (upgrade SQL non eseguito): meglio perdere il rate limit che il login
+            $this->logger->warning('rate limit non disponibile', ['error' => $e->getMessage()]);
+            return 0;
+        }
+    }
+
+    private function recordAttempt(string $kind, string $ip, ?string $subject = null): void
+    {
+        try {
+            $this->db->insert('login_attempt', ['kind' => $kind, 'ip' => $ip, 'subject' => $subject]);
+            if (random_int(1, 100) === 1) { // pulizia occasionale, senza bisogno di un job
+                $this->db->query('DELETE FROM login_attempt WHERE tms_ins < DATE_SUB(NOW(), INTERVAL 1 DAY)');
+            }
+        } catch (\Throwable $e) {
+            $this->logger->warning('rate limit: registrazione tentativo fallita', ['error' => $e->getMessage()]);
+        }
+    }
+
     /** I refresh token sono salvati come SHA-256: un dump del DB non li rende utilizzabili. */
     private static function hashToken(string $token): string
     {
@@ -217,14 +295,20 @@ class AuthService
         $maxAttempts = $this->settings['app']['max_failed_attempts'];
         $newCount    = (int)$user['failed_attempt'] + 1;
 
-        $this->db->update('user', [
-            'failed_attempt' => $newCount,
-        ], 'usr_id=%s', $user['usr_id']);
-
         if ($newCount >= $maxAttempts) {
-            $this->db->update('user', ['valid' => 0], 'usr_id=%s', $user['usr_id']);
-            $this->logger->warning('Account bloccato per troppi tentativi', ['usr_id' => $user['usr_id']]);
+            // Blocco a tempo (non più permanente): chi conosce uno username non può
+            // più disattivare l'account di qualcun altro, solo rallentarlo di qualche minuto.
+            // `valid` resta riservato alla disattivazione decisa da un amministratore.
+            $minutes = $this->settings['app']['lockout_minutes'];
+            $this->db->update('user', [
+                'failed_attempt' => 0,
+                'locked_until'   => $this->db->sqleval('DATE_ADD(NOW(), INTERVAL %i MINUTE)', $minutes),
+            ], 'usr_id=%s', $user['usr_id']);
+            $this->logger->warning('Account bloccato temporaneamente per troppi tentativi', [
+                'usr_id' => $user['usr_id'], 'minutes' => $minutes,
+            ]);
         } else {
+            $this->db->update('user', ['failed_attempt' => $newCount], 'usr_id=%s', $user['usr_id']);
             $this->logger->info('Tentativo di login fallito', ['usr_id' => $user['usr_id']]);
         }
     }

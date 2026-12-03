@@ -20,6 +20,7 @@ PORT="${PORT:-8099}"
 export GECO_BASE="http://127.0.0.1:${PORT}/api"
 
 php bin/seed-fake-data.php --size=demo --yes >/dev/null
+$MYSQL_CMD -e "TRUNCATE login_attempt" 2>/dev/null || true
 HASH=$(php -r 'echo password_hash("Demo1234!", PASSWORD_BCRYPT);')
 $MYSQL_CMD -e "SET sql_mode=''; DELETE FROM company WHERE id=2; DELETE FROM user WHERE usr_id IN ('admin-b','super','ok1');
   INSERT INTO company (id,name,stato,seats,utente_ins,utente_upd) VALUES (2,'Altra Srl','Attiva',10,'t','t');

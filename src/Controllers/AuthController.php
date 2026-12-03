@@ -37,7 +37,8 @@ class AuthController extends BaseController
                 'refresh_token' => $result['refresh_token'],
                 'user'          => $result['user'],
             ]),
-            'locked'  => $this->json($response, ['error' => 'Account bloccato per troppi tentativi falliti'], 403),
+            'locked'  => $this->json($response, ['error' => "Account temporaneamente bloccato per troppi tentativi falliti. Riprova tra {$result['retry_minutes']} minuti"], 403),
+            'throttled' => $this->tooManyRequests($response, (int) $result['retry_minutes']),
             'inactive'=> $this->json($response, ['error' => 'Company non attiva'], 403),
             default   => $this->unauthorized($response, 'Credenziali non valide'),
         };
@@ -90,7 +91,10 @@ class AuthController extends BaseController
         }
 
         // Risposta sempre positiva per non rivelare se l'email esiste
-        $this->authService->requestPasswordReset($email);
+        $status = $this->authService->requestPasswordReset($email, (string) ($this->requestContext($request)['ip'] ?? 'unknown'));
+        if ($status === 'throttled') {
+            return $this->tooManyRequests($response, 15);
+        }
 
         return $this->ok($response, ['message' => 'Se l\'email è registrata riceverai le istruzioni']);
     }
@@ -164,12 +168,18 @@ class AuthController extends BaseController
     private function requestContext(ServerRequestInterface $request): array
     {
         $server = $request->getServerParams();
-        $forwardedFor = $request->getHeaderLine('X-Forwarded-For');
-        $ip = $forwardedFor !== '' ? trim(explode(',', $forwardedFor)[0]) : ($server['REMOTE_ADDR'] ?? null);
-        // L'header è controllato dal client: se non è un IP valido si ripiega
-        // su REMOTE_ADDR (il valore finisce in login_log e nelle statistiche).
-        if ($ip !== null && filter_var($ip, FILTER_VALIDATE_IP) === false) {
-            $ip = $server['REMOTE_ADDR'] ?? null;
+        // Di default l'IP è REMOTE_ADDR: gli header tipo X-Forwarded-For li scrive
+        // il client e chiunque potrebbe falsificarli per aggirare il rate limit.
+        // Dietro a un reverse proxy fidato (Cloudflare Tunnel, nginx...) si indica in
+        // CLIENT_IP_HEADER l'header con cui il proxy passa l'IP reale (es. CF-Connecting-IP):
+        // da attivare SOLO se il backend è raggiungibile unicamente tramite quel proxy.
+        $ip = $server['REMOTE_ADDR'] ?? null;
+        $ipHeader = trim((string) ($_ENV['CLIENT_IP_HEADER'] ?? ''));
+        if ($ipHeader !== '') {
+            $candidate = trim(explode(',', $request->getHeaderLine($ipHeader))[0]);
+            if ($candidate !== '' && filter_var($candidate, FILTER_VALIDATE_IP) !== false) {
+                $ip = $candidate;
+            }
         }
 
         $country = $request->getHeaderLine('CF-IPCountry') ?: $request->getHeaderLine('X-Country-Code');

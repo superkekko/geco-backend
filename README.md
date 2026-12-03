@@ -31,7 +31,9 @@ Per provarlo in locale: `php -S localhost:8080 -t public public/index.php`.
 | `JWT_SECRET` | Almeno 32 caratteri casuali (`openssl rand -hex 32`); in produzione l'app non parte con un valore debole |
 | `JWT_EXPIRY_HOURS` `JWT_REFRESH_DAYS` | Durata access e refresh token |
 | `CORS_ORIGINS` | Origini del frontend ammesse, separate da virgola |
-| `MAX_FAILED_ATTEMPTS` | Tentativi di login prima del blocco dell'account |
+| `MAX_FAILED_ATTEMPTS` / `LOCKOUT_MINUTES` | Password errate consecutive prima del blocco temporaneo dell'account (default 5 / 15 minuti) |
+| `RATE_LIMIT_LOGIN_PER_IP` / `RATE_LIMIT_WINDOW_MINUTES` | Login falliti massimi per IP nella finestra (default 20 / 15 minuti) |
+| `CLIENT_IP_HEADER` | Solo dietro proxy fidato (es. `CF-Connecting-IP`); vuoto = IP della connessione |
 | `UPLOAD_PATH` `MAX_UPLOAD_MB` | Cartella e dimensione massima degli allegati |
 | `MAIL_*` | SMTP per primo accesso, reset password e notifiche |
 | `SAAS_PROVIDER_*` | Dati fiscali del gestore, per le fatture di abbonamento |

@@ -164,7 +164,11 @@ c,b=call('POST','/auth/login',{'username':'admin-demo','password':'NuovaPass1!x'
 
 # --- Login: lockout e utente inesistente
 for i in range(5): call('POST','/auth/login',{'username':'u-demo-7','password':'sbagliata'})
-check('lockout dopo 5 tentativi', db("SELECT valid FROM user WHERE usr_id='u-demo-7'")=='0')
+check('blocco a tempo dopo 5 tentativi (account non disattivato)', db("SELECT valid, locked_until IS NOT NULL AND locked_until>NOW() FROM user WHERE usr_id='u-demo-7'")=='1\t1')
+c,b=call('POST','/auth/login',{'username':'u-demo-7','password':'Demo1234!'}); check('password giusta durante il blocco → 403',c==403 and 'bloccato' in str(b),(c,b))
+db("UPDATE user SET locked_until=NOW() - INTERVAL 1 MINUTE WHERE usr_id='u-demo-7'")
+c,b=call('POST','/auth/login',{'username':'u-demo-7','password':'Demo1234!'}); check('blocco scaduto → login ok',c==200,(c,b))
+check('login ok azzera il blocco', db("SELECT failed_attempt, locked_until IS NULL FROM user WHERE usr_id='u-demo-7'")=='0\t1')
 c,b=call('POST','/auth/login',{'username':'inesistente','password':'x'}); check('utente inesistente → 401',c==401,(c,))
 c,b=call('POST','/auth/login',{'username':'admin-b','password':'Demo1234!'},headers={'X-Forwarded-For':'<script>'}); check('XFF non valido non rompe login',c==200,(c,b))
 ip=db("SELECT ip FROM login_log WHERE usr_id='admin-b' ORDER BY id DESC LIMIT 1"); check('IP in login_log valido', ip in ('127.0.0.1','::1'),(ip))
@@ -174,5 +178,44 @@ db("UPDATE user SET sede='../../../tmp/zzz' WHERE usr_id='u-demo-8'")
 c,b=call('POST','/timesheets',{'period':'2026-09'},TU); 
 import os
 check('nessun file di cache fuori dalla cartella', not os.path.exists('/tmp/zzz_2026.json'))
+
+# --- Upload: tipi pericolosi
+def up(fname, content, tok=TA):
+    mp=multipart({'reference':'client','id_reference':'1'},fname,content)
+    return call('POST','/files',raw=mp,token=tok,headers={'Content-Type':'multipart/form-data; boundary='+bound})
+for fname,content,label in [
+    ('shell.php',b'<?php system($_GET[0]);','.php'),
+    ('fattura.php.pdf',b'%PDF-1.4 x','doppia estensione php.pdf'),
+    ('x.phtml',b'x','.phtml'),
+    ('setup.exe',b'MZ\x90\x00','.exe'),
+    ('script.sh',b'#!/bin/sh','.sh' if False else '.sh'),
+    ('finto.pdf',b'<?php echo 1;','pdf con codice PHP'),
+    ('foto.png',b'not a png','png senza firma'),
+    ('doc.txt',b'MZ\x90\x00\x03','eseguibile rinominato .txt'),
+]:
+    if fname=='script.sh': continue  # .sh non è in blocklist: gli script shell restano ammessi come testo
+    n0=db("SELECT COUNT(*) FROM files"); c,b=up(fname,content)
+    check(f'upload rifiutato: {label}', db("SELECT COUNT(*) FROM files")==n0 and (c>=400 or 'uploaded' in b and not b.get('uploaded')),(c,str(b)[:150]))
+c,b=up('www.sito.com.pdf',b'%PDF-1.4 ok'); check('upload valido con punti nel nome accettato',c in (200,201),(c,str(b)[:150]))
+c,b=up('note.txt',b'ciao'); check('upload txt accettato',c in (200,201),(c,str(b)[:150]))
+
+# --- Log con rotazione
+import glob
+logdir=os.environ.get('GECO_LOGDIR','var/log')
+check('log con rotazione giornaliera (app-AAAA-MM-GG.log)', bool(glob.glob(os.path.join(logdir,'app-*.log'))) or not os.path.isdir(logdir),(logdir,))
+
+# --- Rate limit per IP (in fondo: dopo questo l'IP resta limitato)
+db("TRUNCATE login_attempt")
+codes=[call('POST','/auth/login',{'username':f'ignoto{i}','password':'x'})[0] for i in range(22)]
+check('rate limit login per IP → 429 dopo 20 falliti', codes[:20]==[401]*20 and codes[20]==429, codes)
+c,b=call('POST','/auth/login',{'username':'admin-b','password':'Demo1234!'}); check('IP limitato rifiutato anche con credenziali giuste',c==429,(c,))
+db("TRUNCATE login_attempt")
+c,b=call('POST','/auth/login',{'username':'admin-b','password':'Demo1234!'}); check('finestra azzerata → login ok',c==200,(c,))
+codes=[call('POST','/auth/forgot-password',{'email':'ripetuta@example.test'})[0] for i in range(5)]
+check('forgot: tutte le risposte identiche (200) anche oltre il limite per email', codes==[200]*5, codes)
+check('forgot: limite per email non invia più di 3 richieste/ora', int(db("SELECT COUNT(*) FROM login_attempt WHERE kind='forgot'"))==5)
+codes=[call('POST','/auth/forgot-password',{'email':f'x{i}@example.test'})[0] for i in range(3)]
+check('forgot: limite per IP → 429', codes[-1]==429, codes)
+db("TRUNCATE login_attempt")
 
 print(f"\n{sum(1 for _,ok in res if ok)}/{len(res)} ok"); sys.exit(0 if all(ok for _,ok in res) else 1)

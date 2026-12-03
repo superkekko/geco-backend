@@ -154,6 +154,13 @@ class FileService
                 continue;
             }
 
+            $rejection = $this->rejectionReason($uploadedFile, $originalName);
+            if ($rejection !== null) {
+                $this->logger->warning('upload-file: file rifiutato', ['usr_id' => $user['usr_id'], 'reason' => $rejection]);
+                $errors[] = "{$originalName}: {$rejection}";
+                continue;
+            }
+
             $extCode = $this->generateExtCode();
             $mimetype = $uploadedFile->getClientMediaType() ?? 'application/octet-stream';
             $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
@@ -228,6 +235,76 @@ class FileService
         } while ($exists > 0);
 
         return $extCode;
+    }
+
+    /** Estensioni mai accettate (eseguibili e script lato server). */
+    private const BLOCKED_EXTENSIONS = [
+        'exe', 'dll', 'msi', 'scr', 'pif', 'com', 'bat', 'cmd', 'vbs', 'vbe', 'wsf', 'wsh', 'ps1', 'psm1',
+        'hta', 'cpl', 'lnk', 'reg', 'jar', 'apk',
+        'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'pht', 'phps', 'phar',
+        'cgi', 'asp', 'aspx', 'jsp', 'htaccess', 'htpasswd',
+    ];
+
+    /** Rifiutate anche se compaiono prima dell'ultima estensione (es. "fattura.php.pdf"). Senza 'com': "www.sito.com.pdf" è lecito. */
+    private const BLOCKED_INNER_EXTENSIONS = [
+        'exe', 'dll', 'msi', 'scr', 'bat', 'cmd', 'vbs', 'ps1', 'hta', 'jar',
+        'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'pht', 'phar', 'cgi', 'asp', 'aspx', 'jsp',
+    ];
+
+    /** Firme (magic bytes) che l'estensione dichiarata deve rispettare. */
+    private const SIGNATURES = [
+        'pdf'  => ['%PDF-'],
+        'png'  => ["\x89PNG\r\n\x1a\n"],
+        'jpg'  => ["\xFF\xD8\xFF"],
+        'jpeg' => ["\xFF\xD8\xFF"],
+        'gif'  => ['GIF87a', 'GIF89a'],
+        'docx' => ["PK\x03\x04"],
+        'xlsx' => ["PK\x03\x04"],
+        'pptx' => ["PK\x03\x04"],
+        'zip'  => ["PK\x03\x04", "PK\x05\x06"],
+    ];
+
+    /**
+     * Controlli sul contenuto di un upload (prima di salvarlo). Ritorna il motivo
+     * del rifiuto in italiano, oppure null se il file è accettabile.
+     * I file restano comunque fuori dalla cartella web e scaricabili solo come
+     * "attachment": questi controlli proteggono chi li scarica e li apre.
+     */
+    private function rejectionReason(\Psr\Http\Message\UploadedFileInterface $file, string $originalName): ?string
+    {
+        $parts = array_map('strtolower', explode('.', basename(str_replace('\\', '/', $originalName))));
+        $ext   = count($parts) > 1 ? end($parts) : '';
+        $inner = count($parts) > 2 ? array_slice($parts, 1, -1) : [];
+
+        if (in_array($ext, self::BLOCKED_EXTENSIONS, true) || array_intersect($inner, self::BLOCKED_INNER_EXTENSIONS) !== []) {
+            return 'tipo di file non consentito';
+        }
+
+        $stream = $file->getStream();
+        $stream->rewind();
+        $head = $stream->read(1024);
+        $stream->rewind();
+
+        // Eseguibili Windows (MZ), Linux (ELF), macOS (Mach-O) riconosciuti dal contenuto,
+        // qualunque estensione abbiano.
+        if (str_starts_with($head, 'MZ') || str_starts_with($head, "\x7FELF")
+            || in_array(substr($head, 0, 4), ["\xCF\xFA\xED\xFE", "\xCE\xFA\xED\xFE", "\xFE\xED\xFA\xCF", "\xFE\xED\xFA\xCE", "\xCA\xFE\xBA\xBE"], true)) {
+            return 'tipo di file non consentito';
+        }
+
+        if (isset(self::SIGNATURES[$ext])) {
+            $ok = false;
+            foreach (self::SIGNATURES[$ext] as $sig) {
+                // il PDF può avere qualche byte prima dell'intestazione
+                $ok = $ext === 'pdf' ? str_contains($head, $sig) : str_starts_with($head, $sig);
+                if ($ok) { break; }
+            }
+            if (!$ok) {
+                return "il contenuto non corrisponde all'estensione .{$ext}";
+            }
+        }
+
+        return null;
     }
 
     private function uploadErrorMessage(int $error): string

@@ -5,7 +5,7 @@ declare(strict_types=1);
 use DI\ContainerBuilder;
 use Geco\Services\{AccessService,AuthService,ClientService,CompanyService,CronService,DashboardService,EmployeeService,EventService,ExportService,FileService,HolidayService,ImportService,InvoiceService,InvoicePdfService,InvoiceXmlService,IssueService,MailService,ProjectForecastService,ProjectService,QuotationService,ScheduleService,TaskService,TimesheetService,UserService};
 use Geco\Controllers\{AuthController,ClientController,CompanyController,CronController,DashboardController,EmployeeController,ExportImportController,FileController,InvoiceController,IssueController,NotificationController,ProjectController,QuotationController,ScheduleController,TaskController,TimesheetController,UserController};
-use Monolog\Handler\StreamHandler;
+use Monolog\Handler\RotatingFileHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use Psr\Container\ContainerInterface;
@@ -24,6 +24,9 @@ return function (ContainerBuilder $containerBuilder): void {
                 'env'                 => $_ENV['APP_ENV']              ?? 'development',
                 'url'                 => $_ENV['APP_URL']              ?? 'http://localhost:8080',
                 'max_failed_attempts' => (int)($_ENV['MAX_FAILED_ATTEMPTS'] ?? 5),
+                'lockout_minutes'     => max(1, (int)($_ENV['LOCKOUT_MINUTES'] ?? 15)),
+                'rate_limit_window_minutes' => max(1, (int)($_ENV['RATE_LIMIT_WINDOW_MINUTES'] ?? 15)),
+                'rate_limit_login_per_ip'   => max(1, (int)($_ENV['RATE_LIMIT_LOGIN_PER_IP'] ?? 20)),
             ],
             'mail' => [
                 'host'         => $_ENV['MAIL_HOST']         ?? '',
@@ -63,7 +66,9 @@ return function (ContainerBuilder $containerBuilder): void {
             $level  = ($_ENV['APP_ENV'] ?? 'development') === 'production' ? Level::Warning : Level::Debug;
             $logDir = __DIR__ . '/../var/log';
             if (!is_dir($logDir)) { mkdir($logDir, 0755, true); }
-            $logger->pushHandler(new StreamHandler($logDir . '/app.log', $level));
+            // Un file al giorno (var/log/app-AAAA-MM-GG.log), ultimi 14 giorni; permessi 0640
+            // perché i log contengono identificativi utente e percorsi.
+            $logger->pushHandler(new RotatingFileHandler($logDir . '/app.log', 14, $level, true, 0640));
             return $logger;
         },
 

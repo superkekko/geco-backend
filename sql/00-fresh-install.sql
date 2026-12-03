@@ -359,6 +359,25 @@ CREATE TABLE `login_log` (
 -- --------------------------------------------------------
 
 --
+-- Struttura della tabella `login_attempt`
+-- Tentativi falliti di login / richieste di reset password, per il rate limit per IP
+-- (righe più vecchie di un giorno vengono cancellate in automatico).
+--
+
+CREATE TABLE `login_attempt` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `kind` varchar(16) NOT NULL,
+  `ip` varchar(45) NOT NULL,
+  `subject` varchar(255) DEFAULT NULL,
+  `tms_ins` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_login_attempt_ip` (`kind`,`ip`,`tms_ins`),
+  KEY `idx_login_attempt_subject` (`kind`,`subject`,`tms_ins`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Struttura della tabella `project`
 --
 
@@ -664,6 +683,7 @@ CREATE TABLE `user` (
   `image_name` longblob DEFAULT NULL,
   `passwd_hash` varchar(255) DEFAULT NULL,
   `failed_attempt` int(11) NOT NULL DEFAULT 0,
+  `locked_until` datetime DEFAULT NULL,
   `reset_password` tinyint(1) NOT NULL DEFAULT 0,
   `reset_link_sent` tinyint(1) NOT NULL DEFAULT 0,
   `token_reset` varchar(250) DEFAULT NULL,

@@ -1,7 +1,7 @@
 # GECO — Rapporto di audit di sicurezza pre-produzione
 
 Data: 2-3 dicembre 2026 · Ambito: `geco-be` (PHP 8.2 / Slim 4 / MeekroDB) e `geco-fe` (Vue 3, nessuna build).
-Metodo: lettura del codice (autenticazione, autorizzazioni, upload, servizi, frontend), ricerche mirate di pattern a rischio, lint PHP di tutti i file e una **suite di test end-to-end** (`tests/security/`, 73 controlli) eseguita contro il backend reale con un MariaDB di prova e dati demo, con due company e un SuperAdmin. **Non è stato possibile eseguire `composer audit`** dalla sessione di lavoro (Packagist non raggiungibile): lo esegue la CI di GitHub (vedi «Limiti dell'audit»).
+Metodo: lettura del codice (autenticazione, autorizzazioni, upload, servizi, frontend), ricerche mirate di pattern a rischio, lint PHP di tutti i file e una **suite di test end-to-end** (`tests/security/`, 92 controlli) eseguita contro il backend reale con un MariaDB di prova e dati demo, con due company e un SuperAdmin. **Non è stato possibile eseguire `composer audit`** dalla sessione di lavoro (Packagist non raggiungibile): lo esegue la CI di GitHub (vedi «Limiti dell'audit»).
 
 ## Esito in breve
 
@@ -22,7 +22,7 @@ Il problema vero era l'**isolamento tra company**: più endpoint accettavano id 
 | 9 | Media | Refresh token salvati in chiaro nel DB | Corretto (SHA-256) |
 | 10 | Media | Nessun header di sicurezza; redirect HTTPS commentato | Header aggiunti; HTTPS **azione manuale** |
 | 11 | Media | Vue/Vue Router/Tailwind da CDN con versioni flottanti e senza SRI, con token di sessione in `localStorage` | Vue/Router ora locali e fissi; Tailwind fissato |
-| 12 | Media | Blocco account permanente dopo 5 tentativi: chiunque conosca uno username può bloccarlo (DoS); nessun rate limit per IP | Raccomandazione |
+| 12 | Media | Blocco account permanente dopo 5 tentativi: chiunque conosca uno username può bloccarlo (DoS); nessun rate limit per IP | Corretto (blocco a tempo `LOCKOUT_MINUTES`, rate limit per IP su login e forgot-password; su installazioni esistenti eseguire `sql/upgrade-2026_12-sicurezza.sql`) |
 | 13 | Bassa | Nessun return in `getEmployeeIds` per ruoli non-HR → errore 500 | Corretto |
 | 14 | Bassa | Enumerazione utenti per tempo di risposta al login | Corretto |
 | 15 | Bassa | Log con username/email; messaggio JWT verboso; `X-Forwarded-For` non validato | Corretto |
@@ -90,7 +90,7 @@ Il problema vero era l'**isolamento tra company**: più endpoint accettavano id 
 
 ## Raccomandazioni (non applicate)
 
-- **Rate limiting e blocco account.** Il blocco permanente dopo 5 tentativi permette di mettere fuori uso gli account altrui. Meglio un blocco temporaneo (es. 15 min) e un rate limit per IP su `/api/auth/login` e `/api/auth/forgot-password`: con Cloudflare è una regola WAF di rate limiting, senza toccare il codice. Nota: oggi lo stato `locked` non è mai restituito (l'utente bloccato ha `valid=0` e riceve «Credenziali non valide»).
+- **Rate limiting e blocco account — risolto.** Blocco a tempo (`user.locked_until`), 20 login falliti/IP in 15 min → 429, forgot-password 5/IP e 3/email/ora. Attenzione: dietro proxy/tunnel imposta `CLIENT_IP_HEADER`, altrimenti l'IP visto è sempre quello del proxy.
 - **Access token da 8 h** con ruoli nel payload: un utente disattivato o declassato mantiene i vecchi privilegi fino a scadenza. Valuta 15–60 minuti (il refresh c'è già) oppure un controllo `valid` a ogni richiesta.
 - **Token in `localStorage`**: leggibili da qualsiasi XSS. Oggi non ho trovato sink XSS, ma il rischio resta legato agli script di terze parti. Tailwind via CDN (`cdn.tailwindcss.com`) è pensato per sviluppo; per la produzione conviene una build Tailwind locale e poi una CSP restrittiva. Con le attuali template stringhe Vue servirebbe `'unsafe-eval'` (compilatore runtime) e `'unsafe-inline'`, quindi la CSP ora darebbe poca protezione: per questo non l'ho attivata.
 - **Token di reset** salvato in chiaro (24 h, monouso): serve in chiaro perché `send-pending-mail` può rispedire il link. Accettabile; alternativa: rigenerarlo a ogni rinvio e salvare l'hash.
@@ -115,3 +115,8 @@ Backend: `public/index.php`, `public/.htaccess`, `.gitignore`, `data/upload/.git
 `src/Middleware/JwtMiddleware.php`;
 `src/Services/{Access,Auth,Client,Dashboard,Employee,Holiday,Invoice,Issue,Quotation,Task,Timesheet,User}Service.php`.
 Frontend: `index.html`, `.htaccess`, `js/vendor/*` (nuovi).
+
+## Aggiornamento: upload e log
+
+- **Upload**: rifiutati i file con estensioni eseguibili/script (anche come estensione intermedia, es. `fattura.php.pdf`), i file con contenuto eseguibile (Windows/Linux/macOS) qualunque sia il nome, e pdf/png/jpg/gif/docx/xlsx/pptx/zip la cui firma non corrisponde all'estensione. I file restano comunque fuori dalla cartella web e vengono scaricati solo come allegato.
+- **Log**: rotazione giornaliera (`var/log/app-AAAA-MM-GG.log`), ultimi 14 giorni, permessi 0640. Il vecchio `app.log` può essere cancellato.

@@ -82,7 +82,9 @@ via web.
 | `JWT_SECRET` | Stringa lunga e casuale: `openssl rand -hex 32`. **Non riutilizzare mai** quella dell'esempio. Cambiarla disconnette tutti gli utenti. |
 | `JWT_EXPIRY_HOURS` / `JWT_REFRESH_DAYS` | Durata dell'access token (default 8 ore) e del refresh token (default 7 giorni). |
 | `CORS_ORIGINS` | URL del frontend, uguale a come lo scrive il browser (schema + host + porta). Più valori separati da virgola. |
-| `MAX_FAILED_ATTEMPTS` | Password errate consecutive dopo le quali l'account viene disattivato (default 5). |
+| `MAX_FAILED_ATTEMPTS` / `LOCKOUT_MINUTES` | Password errate consecutive dopo le quali l'account viene bloccato per `LOCKOUT_MINUTES` minuti (default 5 / 15). Il blocco scade da solo. |
+| `RATE_LIMIT_LOGIN_PER_IP` / `RATE_LIMIT_WINDOW_MINUTES` | Login falliti massimi per IP nella finestra (default 20 / 15 min); oltre: risposta 429. |
+| `CLIENT_IP_HEADER` | Lascialo vuoto se il backend è esposto direttamente. Se sta dietro un proxy/tunnel fidato (es. `CF-Connecting-IP`) impostalo, altrimenti tutti gli utenti condividono lo stesso IP e il limite scatta per tutti. |
 | `UPLOAD_PATH` / `MAX_UPLOAD_MB` | Cartella e limite per gli allegati. Se `UPLOAD_PATH` è vuoto usa `data/upload`. |
 | `MAIL_*` | SMTP per le email. Con `MAIL_HOST` vuoto gli invii vengono saltati e scritti nel log come warning, senza far fallire le richieste. |
 | `SAAS_PROVIDER_*` | Dati fiscali di chi gestisce la piattaforma: compaiono come emittente sulle fatture di abbonamento generate per i tenant. Compilali prima di creare la prima company. |
@@ -214,7 +216,7 @@ php bin/seed-fake-data.php --size=demo --yes
 |---------|-----------------|
 | Il frontend mostra errori di rete / CORS | `CORS_ORIGINS` non identico all'indirizzo del frontend (http/https, porta, `www`). |
 | I link nelle email non aprono la pagina giusta | `APP_URL` non punta al frontend. |
-| Le email non partono | `MAIL_HOST` vuoto o credenziali SMTP errate: guarda `var/log/app.log`. |
+| Le email non partono | `MAIL_HOST` vuoto o credenziali SMTP errate: guarda `var/log/app-AAAA-MM-GG.log` (un file al giorno, ultimi 14 giorni conservati). |
 | «Sessione scaduta» in continuazione | `JWT_SECRET` cambiato di recente, oppure orologio del server sfasato. |
 | Upload di allegati fallisce | `data/upload` non scrivibile, oppure file più grande di `MAX_UPLOAD_MB` / `upload_max_filesize` di PHP. |
 | I job non partono | Voce di cron mancante, oppure job disabilitato dal pannello Cron. |
