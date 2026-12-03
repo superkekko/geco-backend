@@ -9,7 +9,7 @@
         "php-di/php-di": "^7.0",
         "firebase/php-jwt": "^7.0",
         "monolog/monolog": "^3.7",
-        "respect/validation": "^2.3",
+        "respect/validation": "^3.1",
 		"sergeytsalkov/meekrodb": "^3.1.5"
     },
     "require-dev": {
