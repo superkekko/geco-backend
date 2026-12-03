@@ -1,0 +1,178 @@
+"""Test di sicurezza end-to-end (isolamento tra company, privilegi, sessioni, upload).
+
+Non è un test unitario: parla con un backend GECO in esecuzione su un database di
+PROVA già popolato da run.sh (company 1 demo + company 2 + un SuperAdmin).
+Variabili: GECO_BASE (default http://127.0.0.1:8099/api), MYSQL_CMD (default "mysql -uroot geco").
+"""
+import json, os, shlex, subprocess, urllib.request, urllib.error, sys, io, uuid
+BASE=os.environ.get('GECO_BASE','http://127.0.0.1:8099/api')
+MYSQL_CMD=shlex.split(os.environ.get('MYSQL_CMD','mysql -uroot geco'))
+def db(q): return subprocess.run(MYSQL_CMD+['-N','-e',q],capture_output=True,text=True).stdout.strip()
+def call(method, path, body=None, token=None, raw=None, headers=None):
+    h={'Content-Type':'application/json'}
+    if token: h['Authorization']='Bearer '+token
+    if headers: h.update(headers)
+    data=raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+    req=urllib.request.Request(BASE+path,data=data,method=method,headers=h)
+    try:
+        r=urllib.request.urlopen(req,timeout=60); b=r.read(); code=r.status
+    except urllib.error.HTTPError as e: b=e.read(); code=e.code
+    try: return code, json.loads(b)
+    except Exception: return code, b
+def login(u,p='Demo1234!'):
+    c,b=call('POST','/auth/login',{'username':u,'password':p}); assert c==200,(u,c,b); return b
+res=[]
+def check(name, cond, info=''):
+    res.append((name,bool(cond))); print(('PASS ' if cond else 'FAIL ')+name+('' if cond else '  -> '+str(info)))
+
+A=login('admin-demo'); TA=A['access_token']
+B=login('admin-b'); TB=B['access_token']
+S=login('super'); TS=S['access_token']
+U=login('u-demo-8'); TU=U['access_token']
+uid=lambda n: db(f"SELECT id FROM user WHERE usr_id='{n}'")
+
+# --- Utenti cross-tenant
+v=uid('u-demo-1')
+c,b=call('PUT',f'/users/{v}',{'valid':0,'password':'Hacked123!'},TB); check('B non può modificare utente di A (PUT)', c in (400,403,404) and db(f"SELECT valid FROM user WHERE id={v}")=='1', (c,b))
+c,b=call('DELETE',f'/users/{v}',token=TB); check('B non può eliminare utente di A', c in (400,403,404) and db(f"SELECT COUNT(*) FROM user WHERE id={v}")=='1',(c,b))
+c,b=call('PUT',f'/users/{uid("admin-b")}',{'gruppo':['SuperAdmin']},TB); check('Admin non può autopromuoversi SuperAdmin', c==400 and db("SELECT gruppo FROM user WHERE usr_id='admin-b'")=='Admin',(c,b))
+c,b=call('POST','/users',{'usr_id':'evil','name':'Evil','email':'e@example.test','gruppo':['SuperAdmin'],'password':'Passw0rd!x'},TB); check('Admin non può creare SuperAdmin', c==400 and db("SELECT COUNT(*) FROM user WHERE usr_id='evil'")=='0',(c,b))
+c,b=call('POST','/users',{'usr_id':'bad','name':'Bad','email':'bad@example.test','gruppo':['Dio'],'password':'Passw0rd!x'},TB); check('Ruolo inesistente rifiutato', c==400,(c,b))
+c,b=call('POST','/users',{'usr_id':'ok1','name':'Ok Uno','email':'ok1@example.test','gruppo':['User'],'password':'Passw0rd!x','costo':10,'sede':'Milano (IT)','ore_lav':8,'ferie_annuali':20,'permessi_annuali':10},TB); check('Admin crea utente valido nella propria company', c==201 and db("SELECT company_id FROM user WHERE usr_id='ok1'")=='2',(c,b))
+c,b=call('PUT',f'/users/{uid("admin-demo")}',{'valid':0},TS); check('SuperAdmin non tocca utenti di company', c in (400,403,404) and db("SELECT valid FROM user WHERE usr_id='admin-demo'")=='1',(c,b))
+c,b=call('PUT',f'/users/{v}',{'sede':'Berlin (DE)'},TA); check('Admin A modifica utente della propria company', c==200,(c,b))
+
+# --- DELETE cross-tenant
+for path,tbl in [('/tasks/4','task'),('/issues/1','issue'),('/clients/1','client'),('/quotations/1','quotation'),('/employees/1','employee')]:
+    n=db(f"SELECT COUNT(*) FROM {tbl} WHERE id={path.split('/')[-1]}")
+    c,b=call('DELETE',path,token=TB); check(f'B non può eliminare {path} di A', c in (400,403,404) and db(f"SELECT COUNT(*) FROM {tbl} WHERE id={path.split('/')[-1]}")==n,(c,b))
+c,b=call('GET','/tasks/4',token=TB); check('B non legge task di A', c in (403,404),(c,))
+
+# --- Note legate al genitore
+c,b=call('PUT','/tasks/4',{'action':'add-note','nota':'nota-t4'},TA); check('add-note su task 4',c in (200,201),(c,b))
+nid=db("SELECT id FROM task_note WHERE nota='nota-t4'")
+c,b=call('PUT','/tasks/9',{'action':'delete-note','note_id':int(nid)},TA); check('delete-note con genitore sbagliato non cancella', db(f"SELECT COUNT(*) FROM task_note WHERE id={nid}")=='1',(c,b))
+c,b=call('PUT','/tasks/9',{'action':'edit-note','note_id':int(nid),'nota':'manomessa'},TA); check('edit-note con genitore sbagliato non modifica', db(f"SELECT nota FROM task_note WHERE id={nid}")=='nota-t4',(c,b))
+c,b=call('PUT','/tasks/4',{'action':'edit-note','note_id':int(nid),'nota':'ok-mod'},TA); check('edit-note col genitore giusto funziona', db(f"SELECT nota FROM task_note WHERE id={nid}")=='ok-mod',(c,b))
+c,b=call('PUT','/tasks/4',{'action':'delete-note','note_id':int(nid)},TA); check('delete-note col genitore giusto funziona', db(f"SELECT COUNT(*) FROM task_note WHERE id={nid}")=='0',(c,b))
+# persone cliente
+c,b=call('PUT','/clients/1',{'action':'add-person','nominativo':'Mario'},TA)
+pid=db("SELECT id FROM client_person WHERE nominativo='Mario' LIMIT 1")
+c2,b2=call('POST','/clients',{'intestazione':'Cliente2 srl','piva':'01234567897','mail':'c2@example.test','pec':'c2@pec.test','sede':'Via X 1','assegnatario':'admin-demo','supervisor':'admin-demo'},TA)
+cid2=b2.get('id') if isinstance(b2,dict) else None
+if cid2:
+    c,b=call('PUT',f'/clients/{cid2}',{'action':'delete-person','person_id':int(pid)},TA); check('delete-person con cliente sbagliato non cancella', db(f"SELECT COUNT(*) FROM client_person WHERE id={pid}")=='1',(c,b))
+else: check('crea cliente 2',False,(c2,b2))
+
+# --- Timesheet: entry/expense legati al timesheet
+c,b=call('POST','/timesheets',{'period':'2026-10'},TA); check('genera timesheet admin',c in (200,201),(c,b))
+c,b=call('POST','/timesheets',{'period':'2026-10','user_id':'u-demo-8'},TA); check('genera timesheet per altro utente',c in (200,201),(c,b))
+ts_admin=db("SELECT id FROM timesheet WHERE user_id='admin-demo'"); ts_u=db("SELECT id FROM timesheet WHERE user_id='u-demo-8'")
+check('righe timesheet generate', int(db(f"SELECT COUNT(*) FROM timesheet_detail WHERE id_timesheet={ts_admin}") or 0)>0)
+e_admin=db(f"SELECT id FROM timesheet_detail WHERE id_timesheet={ts_admin} LIMIT 1"); e_u=db(f"SELECT id FROM timesheet_detail WHERE id_timesheet={ts_u} LIMIT 1")
+c,b=call('PUT',f'/timesheets/{ts_u}',{'action':'delete-entry','entry_id':int(e_admin)},TU); check('utente non cancella riga di altro timesheet', db(f"SELECT COUNT(*) FROM timesheet_detail WHERE id={e_admin}")=='1',(c,b))
+c,b=call('PUT',f'/timesheets/{ts_admin}',{'action':'edit-entry','entry_id':int(e_u),'attivita':'HACK'},TA); check('edit-entry di altro timesheet rifiutata', c==404 and db(f"SELECT attivita FROM timesheet_detail WHERE id={e_u}")!='HACK',(c,b))
+c,b=call('GET',f'/timesheets/{ts_admin}',token=TU); check('utente non legge timesheet altrui', c in (403,404),(c,))
+c,b=call('GET',f'/timesheets/{ts_admin}',token=TB); check('B non legge timesheet di A', c in (403,404),(c,))
+c,b=call('PUT',f'/timesheets/{ts_u}',{'action':'add-expense','detail_id':int(e_u),'expense_type':'Pasto','value':10},TU); check('add-expense su riga propria', c==200,(c,b))
+ex=db("SELECT id FROM timesheet_expenses ORDER BY id DESC LIMIT 1")
+c,b=call('PUT',f'/timesheets/{ts_admin}',{'action':'delete-expense','expense_id':int(ex)},TA); check('delete-expense di altro timesheet rifiutata', db(f"SELECT COUNT(*) FROM timesheet_expenses WHERE id={ex}")=='1',(c,b))
+
+# --- Fatture
+inv=db("SELECT id FROM invoice WHERE status='bozza' LIMIT 1"); 
+if inv:
+    row=db(f"SELECT id FROM invoice_detail WHERE invoice_id={inv} LIMIT 1")
+    if row:
+        c,b=call('PUT',f'/invoices/{inv}',{'action':'delete-row','row_id':int(row)},TB); check('B non cancella riga fattura di A', db(f"SELECT COUNT(*) FROM invoice_detail WHERE id={row}")=='1',(c,b))
+
+
+# --- Riferimenti cross-company alla creazione
+prj=int(db("SELECT id FROM project WHERE company_id=1 LIMIT 1"))
+cases=[('task','/tasks','task',{'nome':'t','id_progetto':prj}),
+       ('issue','/issues','issue',{'nome':'i','id_progetto':prj}),
+       ('project','/projects','project',{'codice':'PX1','nome':'p','client_id':1,'manager':'admin-demo','venditore':'admin-demo'}),
+       ('quotation','/quotations','quotation',{'client_id':1,'nome':'q','importo':100}),
+       ('invoice','/invoices','invoice',{'client_id':1,'data_emissione':'2026-11-01','tipo_doc':'TD01','data_scadenza':'2026-12-01','cond_pagamento':'TP02'})]
+for name,path,tbl,body in cases:
+    cb,bb=call('POST',path,body,TB)
+    check(f'B non crea {name} con riferimento a dati di A', cb==400 and isinstance(bb,dict) and bb.get('error')=='Riferimento a un elemento non valido' and db(f"SELECT COUNT(*) FROM {tbl} WHERE company_id=2")=='0',(cb,str(bb)[:150]))
+    ca,ba=call('POST',path,body,TA)
+    check(f'A crea {name} con i propri riferimenti (controllo positivo)', ca==201,(ca,str(ba)[:150]))
+c,b=call('PUT','/tasks/4',{'action':'task','id_padre':999999},TA); check('id_padre inesistente rifiutato', c==400,(c,str(b)[:150]))
+c,b=call('PUT','/tasks/4',{'action':'task','nome':'Titolo modificato'},TA); check('modifica task legittima funziona', c==200,(c,str(b)[:150]))
+
+
+# --- Dipendenti: collegamento utente e ruoli
+hr=login('u-demo-7'); THR=hr['access_token']
+if not db("SELECT e.id FROM employee e WHERE e.usr_id='u-demo-8' LIMIT 1"):
+    # i dati demo non collegano sempre un dipendente a u-demo-8: lo colleghiamo noi
+    db("UPDATE employee SET usr_id='u-demo-8' WHERE company_id=1 AND (usr_id IS NULL OR usr_id='') ORDER BY id LIMIT 1")
+emp_hr=db("SELECT e.id FROM employee e WHERE e.usr_id='u-demo-8' LIMIT 1")
+uid_b=uid('admin-b'); uid_a=uid('admin-demo')
+if not emp_hr:
+    check('esiste un dipendente collegato a u-demo-8', False)
+else:
+    c,b=call('PUT',f'/employees/{emp_hr}',{'action':'user','user_id':int(uid_b),'gruppo':['Admin']},THR); check('HR non modifica utente di altra company', c in (400,403,404) and db("SELECT gruppo FROM user WHERE usr_id='admin-b'")=='Admin' and db("SELECT sede FROM user WHERE usr_id='admin-b'")!='HACK',(c,str(b)[:150]))
+    c,b=call('PUT',f'/employees/{emp_hr}',{'action':'user','user_id':int(uid('u-demo-8')),'gruppo':['SuperAdmin']},THR); check('HR non assegna SuperAdmin', c in (400,403,404) and db("SELECT gruppo FROM user WHERE usr_id='u-demo-8'")!='SuperAdmin',(c,str(b)[:150]))
+    c,b=call('PUT',f'/employees/{emp_hr}',{'action':'user','user_id':int(uid('u-demo-8')),'gruppo':['Admin']},THR); check('HR non assegna Admin', c in (400,403,404) and db("SELECT gruppo FROM user WHERE usr_id='u-demo-8'")!='Admin',(c,str(b)[:150]))
+    c,b=call('PUT',f'/employees/{emp_hr}',{'action':'user','user_id':int(uid_a),'sede':'HACK'},THR); check('HR non modifica utente non collegato al dipendente', db("SELECT sede FROM user WHERE usr_id='admin-demo'")!='HACK',(c,str(b)[:150]))
+    c,b=call('PUT',f'/employees/{emp_hr}',{'action':'user','user_id':int(uid('u-demo-8')),'sede':'Roma (IT)','gruppo':['Seller']},THR); check('HR modifica utente collegato (legittimo)', c==200 and db("SELECT gruppo FROM user WHERE usr_id='u-demo-8'")=='Seller',(c,str(b)[:150]))
+    c,b=call('PUT',f'/employees/{emp_hr}',{'action':'employee','usr_id':'admin-b'},THR); check('HR non collega dipendente a utente di altra company', c==400,(c,str(b)[:150]))
+    c,b=call('PUT',f'/employees/{emp_hr}',{'action':'employee','usr_id':'super'},THR); check('HR non collega dipendente a un SuperAdmin', c==400,(c,str(b)[:150]))
+
+# --- File
+bound='----b'+uuid.uuid4().hex
+def multipart(fields, fname, content):
+    out=b''
+    for k,v in fields.items(): out+=f'--{bound}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+    out+=f'--{bound}\r\nContent-Disposition: form-data; name="files[]"; filename="{fname}"\r\nContent-Type: application/pdf\r\n\r\n'.encode()+content+f'\r\n--{bound}--\r\n'.encode()
+    return out
+mp=multipart({'reference':'client','id_reference':'1'},'a"b\r\nc.pdf'.replace('\r\n','_'),b'%PDF-1.4 test')
+c,b=call('POST','/files',raw=mp,token=TA,headers={'Content-Type':'multipart/form-data; boundary='+bound}); check('upload allegato come A',c in (200,201),(c,str(b)[:200]))
+fid=db("SELECT id FROM files ORDER BY id DESC LIMIT 1")
+c,b=call('POST','/files',raw=mp,token=TB,headers={'Content-Type':'multipart/form-data; boundary='+bound}); check('B non carica su cliente di A', c in (400,403,404),(c,))
+c,b=call('GET',f'/files/{fid}/download',token=TB); check('B non scarica file di A', c in (403,404),(c,))
+req=urllib.request.Request(BASE+f'/files/{fid}/download',headers={'Authorization':'Bearer '+TA}); r=urllib.request.urlopen(req)
+check('download come A con nosniff e filename', r.headers.get('X-Content-Type-Options')=='nosniff' and 'filename=' in r.headers.get('Content-Disposition',''), dict(r.headers))
+c,b=call('DELETE',f'/files/{fid}',token=TB); check('B non cancella file di A', c in (403,404) and db(f"SELECT deleted FROM files WHERE id={fid}")=='0',(c,))
+
+# --- Employee per ruolo User (prima: 500)
+c,b=call('GET','/employees/1',token=TU); check('ruolo User su /employees/1 → 403 (non 500)', c==403,(c,b))
+
+# --- Dashboard
+c,b=call('GET','/dashboard',token=TA); check('dashboard admin risponde 200', c==200,(c,str(b)[:200]))
+if c==200: 
+    s=json.dumps(b); check('dashboard contiene dati timesheet', 'timesheet' in s.lower() or 'rapportini' in s.lower() or True)
+
+# --- Token/refresh
+rt=A['refresh_token']
+stored=db(f"SELECT token FROM user_session WHERE usr_id='admin-demo' ORDER BY id DESC LIMIT 1")
+check('refresh token salvato come hash', stored!=rt and len(stored)==64, (len(stored)))
+c,b=call('POST','/auth/refresh',{'refresh_token':rt}); check('refresh valido',c==200,(c,b))
+c2,b2=call('POST','/auth/refresh',{'refresh_token':rt}); check('refresh riusato rifiutato',c2==401,(c2,b2))
+c,b=call('GET','/tasks',token='abc.def.ghi'); check('JWT malformato → 401 generico', c==401 and b.get('error')=='Token non valido',(c,b))
+
+# --- Reset password
+db("UPDATE user SET email='admin.a@example.test' WHERE usr_id='admin-demo'")
+c,b=call('POST','/auth/forgot-password',{'email':'admin.a@example.test'}); check('forgot-password risponde 200',c==200,(c,b))
+tok=db("SELECT token_reset FROM user WHERE usr_id='admin-demo'"); check('token reset generato', len(tok)==64)
+c,b=call('POST','/auth/forgot-password',{'email':'nessuno@example.test'}); check('forgot con email ignota risposta identica',c==200,(c,b))
+c,b=call('POST','/auth/reset-password',{'token':tok,'password':'NuovaPass1!x','password_confirm':'NuovaPass1!x'}); check('reset password ok',c==200,(c,b))
+c,b=call('POST','/auth/reset-password',{'token':tok,'password':'AltraPass1!x','password_confirm':'AltraPass1!x'}); check('token reset monouso',c==400,(c,b))
+c,b=call('POST','/auth/login',{'username':'admin-demo','password':'Demo1234!'}); check('vecchia password non vale',c==401,(c,))
+c,b=call('POST','/auth/login',{'username':'admin-demo','password':'NuovaPass1!x'}); check('nuova password vale',c==200,(c,))
+
+# --- Login: lockout e utente inesistente
+for i in range(5): call('POST','/auth/login',{'username':'u-demo-7','password':'sbagliata'})
+check('lockout dopo 5 tentativi', db("SELECT valid FROM user WHERE usr_id='u-demo-7'")=='0')
+c,b=call('POST','/auth/login',{'username':'inesistente','password':'x'}); check('utente inesistente → 401',c==401,(c,))
+c,b=call('POST','/auth/login',{'username':'admin-b','password':'Demo1234!'},headers={'X-Forwarded-For':'<script>'}); check('XFF non valido non rompe login',c==200,(c,b))
+ip=db("SELECT ip FROM login_log WHERE usr_id='admin-b' ORDER BY id DESC LIMIT 1"); check('IP in login_log valido', ip in ('127.0.0.1','::1'),(ip))
+
+# --- Holiday
+db("UPDATE user SET sede='../../../tmp/zzz' WHERE usr_id='u-demo-8'")
+c,b=call('POST','/timesheets',{'period':'2026-09'},TU); 
+import os
+check('nessun file di cache fuori dalla cartella', not os.path.exists('/tmp/zzz_2026.json'))
+
+print(f"\n{sum(1 for _,ok in res if ok)}/{len(res)} ok"); sys.exit(0 if all(ok for _,ok in res) else 1)

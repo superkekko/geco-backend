@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1'   # ogni lunedì: ricontrolla le vulnerabilità note delle dipendenze
+
+permissions:
+  contents: read
+
+jobs:
+  lint-audit:
+    name: Lint PHP e composer audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring, gd, xml, curl
+          tools: composer:v2
+      - name: Lint di tutti i file PHP
+        run: |
+          fail=0
+          while IFS= read -r f; do php -l "$f" >/dev/null || { echo "Errore in $f"; fail=1; }; done \
+            < <(find src bin config public -name '*.php')
+          exit $fail
+      - name: composer audit (vulnerabilità note nelle dipendenze)
+        run: composer audit --locked --no-interaction
+
+  security-tests:
+    name: Test di sicurezza (isolamento tra company, sessioni, upload)
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: geco
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, mbstring, gd, xml, curl
+          tools: composer:v2
+      - name: Installa le dipendenze
+        run: composer install --no-interaction --prefer-dist
+      - name: Schema del database
+        run: |
+          mysql -h127.0.0.1 -uroot -proot --force geco < sql/00-fresh-install.sql || true
+          test "$(mysql -h127.0.0.1 -uroot -proot -N geco -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='geco'")" -gt 20
+      - name: .env di prova (database usa-e-getta)
+        run: |
+          cat > .env <<'ENVEOF'
+          APP_ENV=development
+          APP_URL=http://localhost:5173
+          DB_HOST=127.0.0.1
+          DB_PORT=3306
+          DB_NAME=geco
+          DB_USER=root
+          DB_PASSWORD=root
+          JWT_SECRET=ci-only-secret-0123456789abcdef0123456789abcdef
+          JWT_EXPIRY_HOURS=8
+          JWT_REFRESH_DAYS=7
+          CORS_ORIGINS=http://localhost:5173
+          MAX_FAILED_ATTEMPTS=5
+          MAX_UPLOAD_MB=5
+          ENVEOF
+      - name: Test di sicurezza
+        env:
+          GECO_TEST_DB_OK: '1'
+          MYSQL_CMD: mysql -h127.0.0.1 -uroot -proot geco
+        run: tests/security/run.sh
