@@ -359,6 +359,30 @@ CREATE TABLE `login_log` (
 -- --------------------------------------------------------
 
 --
+-- Struttura della tabella `audit_log`
+-- Registro delle azioni sensibili (chi, cosa, quando, da quale IP). Mai password/token.
+-- Conservazione: AUDIT_RETENTION_DAYS (default 365 giorni).
+--
+
+CREATE TABLE `audit_log` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `tms` timestamp NOT NULL DEFAULT current_timestamp(),
+  `company_id` int(11) DEFAULT NULL,
+  `usr_id` varchar(250) DEFAULT NULL,
+  `action` varchar(60) NOT NULL,
+  `target` varchar(120) NOT NULL DEFAULT '',
+  `detail` varchar(1000) NOT NULL DEFAULT '',
+  `status` smallint(6) DEFAULT NULL,
+  `ip` varchar(45) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_audit_company_tms` (`company_id`,`tms`),
+  KEY `idx_audit_usr_tms` (`usr_id`,`tms`),
+  KEY `idx_audit_tms` (`tms`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Struttura della tabella `login_attempt`
 -- Tentativi falliti di login / richieste di reset password, per il rate limit per IP
 -- (righe più vecchie di un giorno vengono cancellate in automatico).

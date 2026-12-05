@@ -175,6 +175,8 @@ Funziona così, e va tenuto presente in fase di installazione:
 
 ## 9. Checklist per la produzione
 
+Questa è la versione breve; la checklist completa di go-live è in `GO-LIVE.md`.
+
 - [ ] `APP_ENV=production`
 - [ ] `JWT_SECRET` nuovo e casuale
 - [ ] `APP_URL` e `CORS_ORIGINS` uguali all'indirizzo reale del frontend
@@ -194,7 +196,9 @@ Funziona così, e va tenuto presente in fase di installazione:
    lancia `composer install --no-dev --optimize-autoloader`.
 3. Applica le eventuali modifiche allo schema. Per portare un database
    esistente all'ultima pulizia (rimozione tabelle legacy e registrazione dei
-   job cron mancanti) esegui `sql/upgrade-2026_09-pulizia.sql`.
+   job cron mancanti) esegui `sql/upgrade-2026_09-pulizia.sql`; per blocco
+   account a tempo, rate limit e registro azioni esegui
+   `sql/upgrade-2026_12-sicurezza.sql`.
 4. Sostituisci i file del frontend. Se gli utenti vedono ancora la versione
    vecchia, svuota la cache del browser (Ctrl+F5).
 5. Se hai attivato `APP_ENV=production` e cambiato le dipendenze, svuota

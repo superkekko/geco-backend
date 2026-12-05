@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Geco\Controllers;
 
 use Firebase\JWT\JWT;
+use Geco\Services\AuditService;
 use Geco\Services\AuthService;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -13,6 +14,7 @@ class AuthController extends BaseController
 {
     public function __construct(
         private readonly AuthService $authService,
+        private readonly AuditService $audit,
     ) {}
 
     // ---------------------------------------------------------------
@@ -30,6 +32,15 @@ class AuthController extends BaseController
 
         $context = $this->requestContext($request);
         $result = $this->authService->attempt($username, $password, $context);
+
+        // Registro audit. Per i tentativi falliti il nome utente è registrato solo se esiste
+        // davvero (altrimenti potrebbe essere una password digitata nel campo sbagliato).
+        if ($result['status'] === 'ok') {
+            $this->audit->log('auth.login', $result['user']['usr_id'], (int) $result['user']['company_id'], $context['ip'] ?? null, '', '', 200);
+        } else {
+            $known = $this->audit->knownUser($username);
+            $this->audit->log('auth.login_failed', $known['usr_id'] ?? null, $known['company_id'] ?? null, $context['ip'] ?? null, '', (string) $result['status'], $result['status'] === 'throttled' ? 429 : 401);
+        }
 
         return match ($result['status']) {
             'ok'      => $this->ok($response, [
@@ -51,6 +62,7 @@ class AuthController extends BaseController
     {
         $user = $this->currentUser($request);
         $this->authService->invalidateSession($user['usr_id'] ?? '');
+        $this->audit->log('auth.logout', $user['usr_id'] ?? null, isset($user['company_id']) ? (int) $user['company_id'] : null, AuditService::clientIp($request), '', '', 204);
         return $this->noContent($response);
     }
 
@@ -91,6 +103,7 @@ class AuthController extends BaseController
         }
 
         // Risposta sempre positiva per non rivelare se l'email esiste
+        $this->audit->log('auth.password_forgot', null, null, AuditService::clientIp($request), '', '', 200);
         $status = $this->authService->requestPasswordReset($email, (string) ($this->requestContext($request)['ip'] ?? 'unknown'));
         if ($status === 'throttled') {
             return $this->tooManyRequests($response, 15);
@@ -124,6 +137,7 @@ class AuthController extends BaseController
         }
 
         $ok = $this->authService->resetPassword($token, $pass);
+        $this->audit->log($ok ? 'auth.password_reset' : 'auth.password_reset_failed', null, null, AuditService::clientIp($request), '', '', $ok ? 200 : 400);
 
         if (!$ok) {
             return $this->badRequest($response, 'Token non valido o scaduto');

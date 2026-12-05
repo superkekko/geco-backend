@@ -1,7 +1,7 @@
 # GECO — Rapporto di audit di sicurezza pre-produzione
 
 Data: 2-3 dicembre 2026 · Ambito: `geco-be` (PHP 8.2 / Slim 4 / MeekroDB) e `geco-fe` (Vue 3, nessuna build).
-Metodo: lettura del codice (autenticazione, autorizzazioni, upload, servizi, frontend), ricerche mirate di pattern a rischio, lint PHP di tutti i file e una **suite di test end-to-end** (`tests/security/`, 92 controlli) eseguita contro il backend reale con un MariaDB di prova e dati demo, con due company e un SuperAdmin. **Non è stato possibile eseguire `composer audit`** dalla sessione di lavoro (Packagist non raggiungibile): lo esegue la CI di GitHub (vedi «Limiti dell'audit»).
+Metodo: lettura del codice (autenticazione, autorizzazioni, upload, servizi, frontend), ricerche mirate di pattern a rischio, lint PHP di tutti i file e una **suite di test end-to-end** (`tests/security/`, 107 controlli) eseguita contro il backend reale con un MariaDB di prova e dati demo, con due company e un SuperAdmin. **Non è stato possibile eseguire `composer audit`** dalla sessione di lavoro (Packagist non raggiungibile): lo esegue la CI di GitHub (vedi «Limiti dell'audit»).
 
 ## Esito in breve
 
@@ -94,16 +94,16 @@ Il problema vero era l'**isolamento tra company**: più endpoint accettavano id 
 - **Access token da 8 h** con ruoli nel payload: un utente disattivato o declassato mantiene i vecchi privilegi fino a scadenza. Valuta 15–60 minuti (il refresh c'è già) oppure un controllo `valid` a ogni richiesta.
 - **Token in `localStorage`**: leggibili da qualsiasi XSS. Oggi non ho trovato sink XSS, ma il rischio resta legato agli script di terze parti. Tailwind via CDN (`cdn.tailwindcss.com`) è pensato per sviluppo; per la produzione conviene una build Tailwind locale e poi una CSP restrittiva. Con le attuali template stringhe Vue servirebbe `'unsafe-eval'` (compilatore runtime) e `'unsafe-inline'`, quindi la CSP ora darebbe poca protezione: per questo non l'ho attivata.
 - **Token di reset** salvato in chiaro (24 h, monouso): serve in chiaro perché `send-pending-mail` può rispedire il link. Accettabile; alternativa: rigenerarlo a ogni rinvio e salvare l'hash.
-- **Upload**: i file sono salvati fuori da `public/` con nome casuale e scaricati sempre come `attachment`: buono. Manca una whitelist di tipi/estensioni e una scansione antivirus; valuta almeno di bloccare estensioni eseguibili.
+- **Upload** — blocklist e controllo del contenuto: risolti (vedi «Aggiornamento: upload e log»). Resta assente una scansione antivirus.
 - **Upload massimo e body**: verifica `upload_max_filesize`/`post_max_size` PHP coerenti con `MAX_UPLOAD_MB`.
 - **dompdf 1.2.1** (`vendor-extra/`): vecchio; aggiorna alla 3.x. `isRemoteEnabled` è già `false` (corretto).
 - **Dipendenze Composer**: eseguire `composer audit` dove la rete lo consente e aggiornare periodicamente. Versioni nel lock: slim 4.15.2, slim/psr7 1.8.0, firebase/php-jwt 7.1.0, monolog 3.10.0, php-di 7.1.1, meekrodb 3.1.5, respect/validation 2.4.12.
-- **Log**: in produzione il livello è Warning (bene); configura la rotazione (`RotatingFileHandler`) e verifica che `var/log` non sia esposto.
+- **Log** — rotazione risolta; resta da verificare che `var/log` non sia esposto dal web server.
 - **Test automatici**: `tests/security/` (vedi README) e il workflow `.github/workflows/ci.yml` li eseguono a ogni push insieme a lint PHP e `composer audit`. Ogni nuovo endpoint che riceve id dal client dovrebbe avere un caso di test «utente di un'altra company».
 
 ## Limiti dell'audit
 
-- Le correzioni sono verificate con una suite end-to-end (73 controlli) su MariaDB 10.11, PHP 8.2 e dati demo, in modalità `development`; la guardia sul segreto JWT è stata provata anche in `production`. Non è stato provato un giro completo da browser col frontend, né l'invio reale delle email.
+- Le correzioni sono verificate con una suite end-to-end (107 controlli) su MariaDB 10.11, PHP 8.2 e dati demo, in modalità `development`; la guardia sul segreto JWT è stata provata anche in `production`. Non è stato provato un giro completo da browser col frontend, né l'invio reale delle email.
 - `composer audit` non eseguibile dalla sessione (Packagist non raggiungibile): lo esegue la CI di GitHub. Se segnala vulnerabilità, vanno aggiornate le librerie indicate.
 - Letti per intero o in gran parte: autenticazione, middleware, `AccessService`, `UserService`, `EmployeeService`, `FileController/Service`, controller principali, rotte, `ScheduleService`, `ExportService` (query), `SmtpMailer`, frontend (client HTTP, store, ricerca sink). **Non approfonditi**: `CronService` (nessuna esecuzione di comandi esterni trovata), `InvoiceXmlService`, `ProjectService`/`TimesheetService` oltre ai punti citati, e il codice in `vendor-extra/` (a parte la versione di dompdf).
 - Nessun test di penetrazione dinamico, nessuna verifica della configurazione reale di Synology/Cloudflare.
@@ -120,3 +120,7 @@ Frontend: `index.html`, `.htaccess`, `js/vendor/*` (nuovi).
 
 - **Upload**: rifiutati i file con estensioni eseguibili/script (anche come estensione intermedia, es. `fattura.php.pdf`), i file con contenuto eseguibile (Windows/Linux/macOS) qualunque sia il nome, e pdf/png/jpg/gif/docx/xlsx/pptx/zip la cui firma non corrisponde all'estensione. I file restano comunque fuori dalla cartella web e vengono scaricati solo come allegato.
 - **Log**: rotazione giornaliera (`var/log/app-AAAA-MM-GG.log`), ultimi 14 giorni, permessi 0640. Il vecchio `app.log` può essere cancellato.
+
+## Aggiornamento: registro delle azioni sensibili
+
+Nuova tabella `audit_log` (in `sql/upgrade-2026_12-sicurezza.sql`) e endpoint `GET /api/audit-log` (Admin: propria company; SuperAdmin: tutte). Registra accessi, reset password, gestione utenti/ruoli/company, eliminazioni, upload, export/import e cron con utente, IP ed esito (anche i rifiuti 403). Mai password, token o valori dei campi. Conservazione `AUDIT_RETENTION_DAYS` (default 365). Checklist operativa: `GO-LIVE.md`.

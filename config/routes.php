@@ -19,7 +19,9 @@ use Geco\Controllers\ExportImportController;
 use Geco\Controllers\FileController;
 use Geco\Controllers\CronController;
 use Geco\Controllers\NotificationController;
+use Geco\Middleware\AuditMiddleware;
 use Geco\Middleware\JwtMiddleware;
+use Geco\Services\AuditService;
 use Slim\App;
 use Slim\Routing\RouteCollectorProxy;
 
@@ -145,6 +147,9 @@ return function (App $app): void {
         $group->get('/files/{id:[0-9]+}/download', [FileController::class, 'download']);
         $group->delete('/files/{id:[0-9]+}',       [FileController::class, 'destroy']);
 
+        // Registro azioni sensibili (Admin/SuperAdmin)
+        $group->get('/audit-log',                   [\Geco\Controllers\AuditController::class, 'index']);
+
         // Notifiche in-app
         $group->get('/notifications',               [NotificationController::class, 'index']);
         $group->get('/notifications/unread-count',  [NotificationController::class, 'unreadCount']);
@@ -156,5 +161,6 @@ return function (App $app): void {
         $group->put('/cron/{key}',          [CronController::class, 'update']);
         $group->post('/cron/{key}/run',     [CronController::class, 'run']);
 
-    })->addMiddleware(new JwtMiddleware($app->getContainer()));
+    })->addMiddleware(new AuditMiddleware($app->getContainer()->get(AuditService::class)))
+      ->addMiddleware(new JwtMiddleware($app->getContainer()));
 };

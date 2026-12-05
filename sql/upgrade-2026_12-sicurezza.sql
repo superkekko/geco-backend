@@ -21,4 +21,20 @@ CREATE TABLE IF NOT EXISTS `login_attempt` (
   KEY `idx_login_attempt_subject` (`kind`,`subject`,`tms_ins`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_general_ci;
 
+CREATE TABLE IF NOT EXISTS `audit_log` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `tms` timestamp NOT NULL DEFAULT current_timestamp(),
+  `company_id` int(11) DEFAULT NULL,
+  `usr_id` varchar(250) DEFAULT NULL,
+  `action` varchar(60) NOT NULL,
+  `target` varchar(120) NOT NULL DEFAULT '',
+  `detail` varchar(1000) NOT NULL DEFAULT '',
+  `status` smallint(6) DEFAULT NULL,
+  `ip` varchar(45) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_audit_company_tms` (`company_id`,`tms`),
+  KEY `idx_audit_usr_tms` (`usr_id`,`tms`),
+  KEY `idx_audit_tms` (`tms`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_general_ci;
+
 UPDATE `user_session` SET `token_expire` = NOW() WHERE `token_expire` > NOW();

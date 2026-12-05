@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use DI\ContainerBuilder;
-use Geco\Services\{AccessService,AuthService,ClientService,CompanyService,CronService,DashboardService,EmployeeService,EventService,ExportService,FileService,HolidayService,ImportService,InvoiceService,InvoicePdfService,InvoiceXmlService,IssueService,MailService,ProjectForecastService,ProjectService,QuotationService,ScheduleService,TaskService,TimesheetService,UserService};
-use Geco\Controllers\{AuthController,ClientController,CompanyController,CronController,DashboardController,EmployeeController,ExportImportController,FileController,InvoiceController,IssueController,NotificationController,ProjectController,QuotationController,ScheduleController,TaskController,TimesheetController,UserController};
+use Geco\Services\{AccessService,AuthService,ClientService,CompanyService,CronService,DashboardService,EmployeeService,AuditService,EventService,ExportService,FileService,HolidayService,ImportService,InvoiceService,InvoicePdfService,InvoiceXmlService,IssueService,MailService,ProjectForecastService,ProjectService,QuotationService,ScheduleService,TaskService,TimesheetService,UserService};
+use Geco\Controllers\{AuditController,AuthController,ClientController,CompanyController,CronController,DashboardController,EmployeeController,ExportImportController,FileController,InvoiceController,IssueController,NotificationController,ProjectController,QuotationController,ScheduleController,TaskController,TimesheetController,UserController};
 use Monolog\Handler\RotatingFileHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -104,6 +104,8 @@ return function (ContainerBuilder $containerBuilder): void {
         AccessService::class   => fn(ContainerInterface $c) => new AccessService($c->get(MeekroDB::class)),
         MailService::class     => fn(ContainerInterface $c) => new MailService($c->get(LoggerInterface::class), $c->get('settings'), $c->get(MeekroDB::class)),
         EventService::class    => fn(ContainerInterface $c) => new EventService($c->get(MeekroDB::class)),
+        AuditService::class    => fn(ContainerInterface $c) => new AuditService($c->get(MeekroDB::class), $c->get(LoggerInterface::class), (int)($_ENV['AUDIT_RETENTION_DAYS'] ?? 365)),
+        AuditController::class => fn(ContainerInterface $c) => new AuditController($c->get(AuditService::class), $c->get(AccessService::class)),
         AuthService::class     => fn(ContainerInterface $c) => new AuthService($c->get(MeekroDB::class), $c->get(LoggerInterface::class), $c->get('settings'), $c->get(MailService::class)),
         ProjectForecastService::class => fn(ContainerInterface $c) => new ProjectForecastService($c->get(MeekroDB::class)),
         ProjectService::class  => fn(ContainerInterface $c) => new ProjectService($c->get(MeekroDB::class), $c->get(AccessService::class), $c->get(ProjectForecastService::class)),
@@ -125,7 +127,7 @@ return function (ContainerBuilder $containerBuilder): void {
         CronService::class     => fn(ContainerInterface $c) => new CronService($c->get(MeekroDB::class), $c->get(FileService::class), $c->get(MailService::class), $c->get(EventService::class), $c->get(CompanyService::class), $c->get(ProjectForecastService::class), $c->get(LoggerInterface::class)),
         ImportService::class   => fn(ContainerInterface $c) => new ImportService($c->get(UserService::class)),
 
-        AuthController::class      => fn(ContainerInterface $c) => new AuthController($c->get(AuthService::class)),
+        AuthController::class      => fn(ContainerInterface $c) => new AuthController($c->get(AuthService::class), $c->get(AuditService::class)),
         ProjectController::class   => fn(ContainerInterface $c) => new ProjectController($c->get(ProjectService::class), $c->get(ProjectForecastService::class), $c->get(AccessService::class), $c->get(EventService::class)),
         TaskController::class      => fn(ContainerInterface $c) => new TaskController($c->get(TaskService::class), $c->get(AccessService::class), $c->get(EventService::class)),
         IssueController::class     => fn(ContainerInterface $c) => new IssueController($c->get(IssueService::class), $c->get(AccessService::class), $c->get(EventService::class)),

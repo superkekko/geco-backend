@@ -33,6 +33,7 @@ Per provarlo in locale: `php -S localhost:8080 -t public public/index.php`.
 | `CORS_ORIGINS` | Origini del frontend ammesse, separate da virgola |
 | `MAX_FAILED_ATTEMPTS` / `LOCKOUT_MINUTES` | Password errate consecutive prima del blocco temporaneo dell'account (default 5 / 15 minuti) |
 | `RATE_LIMIT_LOGIN_PER_IP` / `RATE_LIMIT_WINDOW_MINUTES` | Login falliti massimi per IP nella finestra (default 20 / 15 minuti) |
+| `AUDIT_RETENTION_DAYS` | Giorni di conservazione del registro azioni `audit_log` (default 365) |
 | `CLIENT_IP_HEADER` | Solo dietro proxy fidato (es. `CF-Connecting-IP`); vuoto = IP della connessione |
 | `UPLOAD_PATH` `MAX_UPLOAD_MB` | Cartella e dimensione massima degli allegati |
 | `MAIL_*` | SMTP per primo accesso, reset password e notifiche |
@@ -75,6 +76,7 @@ su GitHub Actions (`.github/workflows/ci.yml`) insieme a lint PHP e `composer au
 
 ## Documentazione
 
+- [`GO-LIVE.md`](GO-LIVE.md) — checklist da spuntare prima di aprire l'app agli utenti reali, più il registro delle azioni sensibili
 - [`INSTALL.md`](INSTALL.md) — installazione completa, produzione, aggiornamenti, problemi frequenti
 - [`DEVELOPMENT.md`](DEVELOPMENT.md) — architettura, autorizzazioni, ricette per aggiungere endpoint, permessi, job
 - [`SECURITY-AUDIT.md`](SECURITY-AUDIT.md) — esito dell'audit di sicurezza e checklist pre-produzione
