@@ -978,16 +978,16 @@
         },
         {
             "name": "sergeytsalkov/meekrodb",
-            "version": "v3.1.5",
+            "version": "v3.1.6",
             "source": {
                 "type": "git",
                 "url": "https://github.com/SergeyTsalkov/meekrodb.git",
-                "reference": "98a400845cffd6cafbbec38eae1a61b0e695a446"
+                "reference": "4dd7b0bb11a9be0344b97b4afaab900a38beaf18"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/SergeyTsalkov/meekrodb/zipball/98a400845cffd6cafbbec38eae1a61b0e695a446",
-                "reference": "98a400845cffd6cafbbec38eae1a61b0e695a446",
+                "url": "https://api.github.com/repos/SergeyTsalkov/meekrodb/zipball/4dd7b0bb11a9be0344b97b4afaab900a38beaf18",
+                "reference": "4dd7b0bb11a9be0344b97b4afaab900a38beaf18",
                 "shasum": ""
             },
             "require": {
@@ -1022,9 +1022,9 @@
             "support": {
                 "email": "support@meekro.com",
                 "issues": "https://github.com/SergeyTsalkov/meekrodb/issues",
-                "source": "https://github.com/SergeyTsalkov/meekrodb/tree/v3.1.5"
+                "source": "https://github.com/SergeyTsalkov/meekrodb/tree/v3.1.6"
             },
-            "time": "2026-01-27T06:35:48+00:00"
+            "time": "2026-11-24T02:53:56+00:00"
         },
         {
             "name": "slim/psr7",
