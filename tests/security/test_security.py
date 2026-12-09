@@ -238,10 +238,22 @@ c,b=call('PUT','/companies/1',{'lingua':'en','valuta':'USD'},TU); check('utente 
 c,b=call('PUT','/companies/1',{'lingua':'en'},TB); check('Admin di un\'altra company non cambia la lingua',c==403 and db("SELECT lingua FROM company WHERE id=1")=='it',(c,b))
 c,b=call('PUT','/companies/1',{'lingua':'en','valuta':'USD'},TA); check('Admin imposta lingua en + USD',c==200 and db("SELECT CONCAT(lingua,valuta) FROM company WHERE id=1")=='enUSD',(c,str(b)[:150]))
 A2=login('admin-demo','NuovaPass1!x'); check('login espone lingua e valuta della company', A2['user'].get('company_lang')=='en' and A2['user'].get('company_currency')=='USD',(A2['user'],))
-c,b=call('GET',f'/invoices/{inv1}/xml',token=TA); check('company en: XML SDI non disponibile (400)',c==400,(c,str(b)[:100]))
+c,b=call('GET',f'/invoices/{inv1}/xml',token=TA); check('fattura emessa quando la company era it: XML resta disponibile dopo il passaggio a en',c==200,(c,str(b)[:100]))
 c,b=call('GET',f'/invoices/{inv1}/pdf',token=TA); check('company en: PDF generato',c==200 and isinstance(b,bytes) and b[:4]==b'%PDF',(c,str(b)[:60]))
 c,b=call('PUT','/companies/1',{'lingua':'it'},TA); check('en→it con USD rifiutato (SDI solo EUR)',c==400,(c,b))
 c,b=call('PUT','/companies/1',{'lingua':'it','valuta':'EUR'},TA); check('ritorno a it/EUR',c==200 and db("SELECT CONCAT(lingua,valuta) FROM company WHERE id=1")=='itEUR',(c,b))
+# La fattura conserva lingua e valuta di emissione anche se la company cambia profilo
+call('PUT','/companies/1',{'lingua':'en','valuta':'USD'},TA)
+c,b=call('POST','/invoices',{'client_id':1,'data_emissione':'2026-12-01','tipo_doc':'Fattura','data_scadenza':'2026-12-31','cond_pagamento':'MP05'},TA)
+newinv=b.get('id') if isinstance(b,dict) else None
+check('nuova fattura registra lingua/valuta di emissione', c in (200,201) and newinv and db(f"SELECT CONCAT(lingua,valuta) FROM invoice WHERE id={newinv}")=='enUSD',(c,str(b)[:120]))
+call('PUT','/companies/1',{'lingua':'it','valuta':'EUR'},TA)
+if newinv:
+    c,b=call('GET',f'/invoices/{newinv}/xml',token=TA); check('fattura emessa en: XML non disponibile anche dopo il ritorno della company a it',c==400,(c,str(b)[:80]))
+    c,b=call('GET',f'/invoices/{newinv}/pdf',token=TA); open('/tmp/_inv_en.pdf','wb').write(b if isinstance(b,bytes) else b'')
+    txt=subprocess.run(['pdftotext','-layout','/tmp/_inv_en.pdf','-'],capture_output=True,text=True).stdout
+    check('fattura emessa en: PDF resta in inglese e in USD dopo il ritorno a it', c==200 and 'Invoice' in txt and 'Issue date' in txt, txt[:100])
+    db(f"DELETE FROM invoice_detail WHERE invoice_id={newinv}"); db(f"DELETE FROM invoice WHERE id={newinv}")
 c,b=call('POST','/companies',{'name':'ACME Inc','reference_mail':'a@example.test','reference_user':'acme-admin','reference_name':'Ann'},TS); check('nuova company it senza P.IVA/PEC rifiutata',c==400,(c,b))
 c,b=call('POST','/companies',{'name':'ACME Inc','lingua':'en','valuta':'USD','reference_mail':'a@example.test','reference_user':'acme-admin','reference_name':'Ann','stato':'Attiva','importo':0,'sconto':0,'spazio':0,'seats':1},TS); check('nuova company en senza P.IVA/PEC accettata',c==201 and db("SELECT CONCAT(lingua,valuta) FROM company WHERE name='ACME Inc'")=='enUSD',(c,str(b)[:150]))
 db("DELETE FROM invoice WHERE company_id IN (SELECT id FROM company WHERE name='ACME Inc')"); db("DELETE FROM user WHERE usr_id='acme-admin'"); db("DELETE FROM company WHERE name='ACME Inc'")

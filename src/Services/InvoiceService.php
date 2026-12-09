@@ -234,6 +234,9 @@ class InvoiceService
             'data_emissione'  => $data['data_emissione'] ?? date('Y-m-d'),
             'data_scadenza'   => $data['data_scadenza'],
             'cond_pagamento'  => $data['cond_pagamento'],
+            // Lingua e valuta di emissione: restano quelle della fattura anche se la company le cambia
+            'lingua'          => $company['lingua'] ?? 'it',
+            'valuta'          => $company['valuta'] ?? 'EUR',
             'status'          => 'bozza',
             'note'            => $data['note']           ?? null,
             'company_id'      => $user['company_id'],

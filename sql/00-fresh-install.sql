@@ -264,6 +264,8 @@ CREATE TABLE `invoice` (
   `data_emissione` date NOT NULL,
   `data_scadenza` date NOT NULL,
   `cond_pagamento` varchar(250) NOT NULL,
+  `lingua` varchar(5) DEFAULT NULL COMMENT 'Lingua di emissione (it|en), fissata alla creazione: non cambia se la company cambia profilo',
+  `valuta` varchar(3) DEFAULT NULL COMMENT 'Valuta di emissione (EUR|USD), fissata alla creazione',
   `status` varchar(250) NOT NULL,
   `note` text DEFAULT NULL,
   `company_id` int(11) NOT NULL,

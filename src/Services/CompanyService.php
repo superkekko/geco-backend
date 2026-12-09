@@ -299,6 +299,8 @@ class CompanyService
         $saas = $this->settings['saas'] ?? [];
 
         $this->db->insert('invoice', [
+            'lingua' => 'it',
+            'valuta' => 'EUR',
             'numero'           => $numero,
             'descrizione'      => $descrizione,
             // Dati dell'emittente = il gestore della piattaforma SaaS

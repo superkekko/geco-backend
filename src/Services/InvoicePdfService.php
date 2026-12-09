@@ -68,7 +68,7 @@ class InvoicePdfService
             'SELECT * FROM invoice_detail WHERE invoice_id = %i ORDER BY id', $invoiceId
         );
 
-        $this->loadProfile($companyId);
+        $this->loadProfile($invoiceId, $companyId);
 
         $imponibile = array_sum(array_column($rows, 'imponibile'));
         $sconto     = array_sum(array_column($rows, 'sconto'));
@@ -115,7 +115,7 @@ class InvoicePdfService
     {
         $numero = $this->db->queryFirstField('SELECT numero FROM invoice WHERE id = %i AND company_id = %i', $invoiceId, $companyId);
         $safe = preg_replace('/[^A-Za-z0-9_-]/', '_', (string) $numero) ?: (string) $invoiceId;
-        $this->loadProfile($companyId);
+        $this->loadProfile($invoiceId, $companyId);
         return $this->tx('file_prefix') . "{$safe}.pdf";
     }
 
@@ -123,12 +123,17 @@ class InvoicePdfService
     // Privati
     // ---------------------------------------------------------------
 
-    private function loadProfile(int $companyId): void
+    /** Lingua e valuta sono quelle registrate sulla fattura all'emissione; solo se mancano si usa il profilo attuale della company. */
+    private function loadProfile(int $invoiceId, int $companyId): void
     {
-        $company = $this->db->queryFirstRow('SELECT lingua, valuta FROM company WHERE id = %i', $companyId) ?: [];
-        $lang = $company['lingua'] ?? 'it';
+        $p = $this->db->queryFirstRow(
+            'SELECT i.lingua, i.valuta, c.lingua AS c_lingua, c.valuta AS c_valuta
+               FROM invoice i LEFT JOIN company c ON c.id = i.company_id
+              WHERE i.id = %i AND i.company_id = %i', $invoiceId, $companyId
+        ) ?: [];
+        $lang = $p['lingua'] ?? $p['c_lingua'] ?? 'it';
         $this->lang     = isset(self::TEXTS[$lang]) ? $lang : 'it';
-        $this->currency = $company['valuta'] ?? 'EUR';
+        $this->currency = $p['valuta'] ?? $p['c_valuta'] ?? 'EUR';
     }
 
     private function tx(string $key): string

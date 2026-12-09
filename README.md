@@ -95,5 +95,8 @@ Ogni company ha una `lingua` (`it` o `en`) e una `valuta` (`EUR` o `USD`), impos
 - `it`: fatturazione elettronica (XML SDI + PDF), P.IVA e PEC obbligatorie, solo EUR.
 - `en`: solo PDF in inglese, valuta EUR o USD, nessun XML SDI (l'endpoint risponde 400), P.IVA/PEC facoltative.
 
+Ogni fattura registra la lingua e la valuta con cui è stata emessa (`invoice.lingua`, `invoice.valuta`):
+se la company cambia profilo, le fatture già emesse restano com'erano (PDF e disponibilità dell'XML SDI compresi).
+
 La lingua dell'interfaccia è invece per utente (`user.lang`). Le company esistenti restano `it`
 (eseguire `sql/upgrade-2026_12-i18n.sql`).
