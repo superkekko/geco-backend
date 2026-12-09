@@ -28,7 +28,7 @@ L'archivio ricevuto per l'audit conteneva un `.env` reale, `var/log/app.log` e
 
 ## 3. Database
 
-- [ ] Installazione nuova: `sql/00-fresh-install.sql`. Installazione esistente: eseguiti `sql/upgrade-2026_09-pulizia.sql` e `sql/upgrade-2026_12-sicurezza.sql` (rieseguibili senza danni; chiude le sessioni attive, tutti rifanno il login una volta)
+- [ ] Installazione nuova: `sql/00-fresh-install.sql`. Installazione esistente: eseguiti `sql/upgrade-2026_09-pulizia.sql`, `sql/upgrade-2026_12-sicurezza.sql` e `sql/upgrade-2026_12-i18n.sql` (rieseguibili senza danni; chiude le sessioni attive, tutti rifanno il login una volta)
 - [ ] Utente applicativo con soli privilegi su schema `geco` (SELECT/INSERT/UPDATE/DELETE; niente DROP/ALTER/FILE/SUPER)
 - [ ] Database non raggiungibile da Internet (porta 3306 non esposta)
 - [ ] Backup automatico di database **e** `data/upload`, e **prova di ripristino** fatta almeno una volta

@@ -60,7 +60,7 @@ class InvoiceXmlService
 
         $fattura->set_intestazione([
             'tipodoc' => $this->mapTipoDoc($invoice['tipo_doc']),
-            'valuta'  => $company['valuta'] ?? 'EUR',
+            'valuta'  => $invoice['valuta'] ?? $company['valuta'] ?? 'EUR',
             'data'    => $invoice['data_emissione'],
             'numero'  => $invoice['numero'],
         ]);
@@ -168,6 +168,16 @@ class InvoiceXmlService
     }
 
     /** tipo_doc in geco è testo libero in italiano (Fattura/Nota di credito/...); l'XML SDI vuole i codici TDxx. */
+    /** La fattura elettronica SDI esiste solo per le fatture emesse in lingua italiana (profilo it). */
+    public function isAvailable(int $invoiceId, int $companyId): bool
+    {
+        $lang = $this->db->queryFirstField(
+            'SELECT COALESCE(i.lingua, c.lingua, %s) FROM invoice i LEFT JOIN company c ON c.id = i.company_id WHERE i.id = %i AND i.company_id = %i',
+            'it', $invoiceId, $companyId
+        );
+        return ($lang ?: 'it') === 'it';
+    }
+
     private function mapTipoDoc(string $tipoDoc): string
     {
         return match ($tipoDoc) {

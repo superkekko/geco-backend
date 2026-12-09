@@ -23,7 +23,7 @@ class CompanyController extends BaseController
     // abbonamento (importo/sconto/seats/bill_type/stato) — è deciso e
     // gestito unicamente da SuperAdmin.
     private const FISCAL_FIELDS_EDITABLE_BY_ADMIN = [
-        'regime_fiscale', 'valuta', 'iban', 'tipo_pagamento',
+        'regime_fiscale', 'lingua', 'valuta', 'iban', 'tipo_pagamento',
         'cassaprevidenziale', 'aliquotacassa', 'ivacassa',
     ];
 
@@ -118,7 +118,7 @@ class CompanyController extends BaseController
             $body = array_intersect_key($body, array_flip(self::FISCAL_FIELDS_EDITABLE_BY_ADMIN));
         }
 
-        $errors = $this->companyService->validate($body, isUpdate: true);
+        $errors = $this->companyService->validate($body, isUpdate: true, companyId: $id);
         if (!empty($errors)) {
             return $this->badRequest($response, 'Dati non validi', $errors);
         }
