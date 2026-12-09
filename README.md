@@ -87,3 +87,13 @@ su GitHub Actions (`.github/workflows/ci.yml`) insieme a lint PHP e `composer au
 Ogni query filtra per `company_id` e ogni risorsa passa da `AccessService`.
 Prima di andare in produzione segui la checklist in `SECURITY-AUDIT.md`
 (rotazione dei segreti, `APP_ENV=production`, HTTPS, permessi dei file).
+
+## Lingua e profilo della company
+
+Ogni company ha una `lingua` (`it` o `en`) e una `valuta` (`EUR` o `USD`), impostabili da Admin o SuperAdmin:
+
+- `it`: fatturazione elettronica (XML SDI + PDF), P.IVA e PEC obbligatorie, solo EUR.
+- `en`: solo PDF in inglese, valuta EUR o USD, nessun XML SDI (l'endpoint risponde 400), P.IVA/PEC facoltative.
+
+La lingua dell'interfaccia è invece per utente (`user.lang`). Le company esistenti restano `it`
+(eseguire `sql/upgrade-2026_12-i18n.sql`).

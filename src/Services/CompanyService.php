@@ -84,6 +84,10 @@ class CompanyService
     // Crea una nuova company (SuperAdmin) con utente Admin iniziale
     // e prima fattura di abbonamento.
     // ---------------------------------------------------------------
+    /** Lingue/profili e valute ammessi. Le company 'it' fatturano solo in EUR (SDI). */
+    public const LANGUAGES  = ['it', 'en'];
+    public const CURRENCIES = ['EUR', 'USD'];
+
     public function create(array $data, array $user): array
     {
         // L'utente amministratore indicato non deve già esistere
@@ -96,9 +100,9 @@ class CompanyService
         try {
             $this->db->insert('company', [
                 'name'           => trim($data['name']),
-                'piva'           => trim($data['piva']),
+                'piva'           => trim($data['piva'] ?? ''),
                 'cf'             => $this->nullableStr($data['cf'] ?? null),
-                'pec'            => trim($data['pec']),
+                'pec'            => trim($data['pec'] ?? ''),
                 'telefono'       => $this->nullableStr($data['telefono'] ?? null),
                 'sede'           => $data['sede'] ?? null,
                 'nazione'        => $data['nazione'] ?? null,
@@ -109,6 +113,7 @@ class CompanyService
                 'profile'        => $data['profile'] ?? null,
                 'bill_type'      => $data['bill_type'] ?? 'month',
                 'regime_fiscale' => $data['regime_fiscale'] ?? 'RF01',
+                'lingua'         => $data['lingua'] ?? 'it',
                 'valuta'         => $data['valuta'] ?? 'EUR',
                 'iban'           => $this->nullableStr($data['iban'] ?? null),
                 'tipo_pagamento' => $data['tipo_pagamento'] ?? 'MP05',
@@ -180,6 +185,7 @@ class CompanyService
             'profile'   => $data['profile']   ?? null,
             'bill_type' => $data['bill_type'] ?? null,
             'regime_fiscale'     => $data['regime_fiscale']     ?? null,
+            'lingua'             => $data['lingua']             ?? null,
             'valuta'             => $data['valuta']             ?? null,
             'iban'               => isset($data['iban']) ? $this->nullableStr($data['iban']) : null,
             'tipo_pagamento'     => $data['tipo_pagamento']     ?? null,
@@ -204,14 +210,42 @@ class CompanyService
     // ---------------------------------------------------------------
     // Validazione
     // ---------------------------------------------------------------
-    public function validate(array $data, bool $isUpdate = false): array
+    public function validate(array $data, bool $isUpdate = false, ?int $companyId = null): array
     {
         $errors = [];
 
+        // Stato effettivo dopo la modifica: i campi non inviati restano quelli salvati.
+        $current = ($isUpdate && $companyId !== null)
+            ? ($this->db->queryFirstRow('SELECT lingua, valuta, piva, pec FROM company WHERE id = %i', $companyId) ?: [])
+            : [];
+        $lingua = $data['lingua'] ?? $current['lingua'] ?? 'it';
+        $valuta = $data['valuta'] ?? $current['valuta'] ?? 'EUR';
+
+        if (!in_array($lingua, self::LANGUAGES, true)) {
+            $errors[] = 'Lingua non valida';
+        }
+        if (!in_array($valuta, self::CURRENCIES, true)) {
+            $errors[] = 'Valuta non valida';
+        } elseif ($lingua === 'it' && $valuta !== 'EUR') {
+            $errors[] = 'Le company in lingua italiana (fatturazione elettronica) fatturano solo in EUR';
+        }
+
         if (!$isUpdate) {
-            foreach (['name', 'piva', 'pec', 'reference_mail', 'reference_user', 'reference_name'] as $required) {
-                if (empty($data[$required])) {
-                    $errors[] = "Il campo '$required' è obbligatorio";
+            // P.IVA e PEC servono alla fatturazione elettronica SDI: obbligatorie solo per le company italiane.
+            $required = ['name', 'reference_mail', 'reference_user', 'reference_name'];
+            if ($lingua === 'it') {
+                array_push($required, 'piva', 'pec');
+            }
+            foreach ($required as $field) {
+                if (empty($data[$field])) {
+                    $errors[] = "Il campo '$field' è obbligatorio";
+                }
+            }
+        } elseif ($lingua === 'it' && ($current['lingua'] ?? 'it') !== 'it') {
+            // Passaggio da en a it: servono i dati per lo SDI
+            foreach (['piva', 'pec'] as $field) {
+                if (empty($data[$field]) && empty($current[$field])) {
+                    $errors[] = "Il campo '$field' è obbligatorio per le company in lingua italiana";
                 }
             }
         }

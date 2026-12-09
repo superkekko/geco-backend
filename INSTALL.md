@@ -198,7 +198,8 @@ Questa è la versione breve; la checklist completa di go-live è in `GO-LIVE.md`
    esistente all'ultima pulizia (rimozione tabelle legacy e registrazione dei
    job cron mancanti) esegui `sql/upgrade-2026_09-pulizia.sql`; per blocco
    account a tempo, rate limit e registro azioni esegui
-   `sql/upgrade-2026_12-sicurezza.sql`.
+   `sql/upgrade-2026_12-sicurezza.sql`; per la lingua/profilo della company
+   (italiano con SDI o inglese solo PDF) esegui `sql/upgrade-2026_12-i18n.sql`.
 4. Sostituisci i file del frontend. Se gli utenti vedono ancora la versione
    vecchia, svuota la cache del browser (Ctrl+F5).
 5. Se hai attivato `APP_ENV=production` e cambiato le dipendenze, svuota

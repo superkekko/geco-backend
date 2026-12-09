@@ -1,7 +1,7 @@
 # GECO — Rapporto di audit di sicurezza pre-produzione
 
 Data: 2-3 dicembre 2026 · Ambito: `geco-be` (PHP 8.2 / Slim 4 / MeekroDB) e `geco-fe` (Vue 3, nessuna build).
-Metodo: lettura del codice (autenticazione, autorizzazioni, upload, servizi, frontend), ricerche mirate di pattern a rischio, lint PHP di tutti i file e una **suite di test end-to-end** (`tests/security/`, 107 controlli) eseguita contro il backend reale con un MariaDB di prova e dati demo, con due company e un SuperAdmin. **Non è stato possibile eseguire `composer audit`** dalla sessione di lavoro (Packagist non raggiungibile): lo esegue la CI di GitHub (vedi «Limiti dell'audit»).
+Metodo: lettura del codice (autenticazione, autorizzazioni, upload, servizi, frontend), ricerche mirate di pattern a rischio, lint PHP di tutti i file e una **suite di test end-to-end** (`tests/security/`, 121 controlli) eseguita contro il backend reale con un MariaDB di prova e dati demo, con due company e un SuperAdmin. **Non è stato possibile eseguire `composer audit`** dalla sessione di lavoro (Packagist non raggiungibile): lo esegue la CI di GitHub (vedi «Limiti dell'audit»).
 
 ## Esito in breve
 

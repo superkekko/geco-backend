@@ -350,6 +350,11 @@ class AuthService
 
     private function userPayload(array $user): array
     {
+        try {
+            $company = $this->db->queryFirstRow('SELECT lingua, valuta FROM company WHERE id = %i', (int) $user['company_id']) ?: [];
+        } catch (\Throwable) {
+            $company = []; // tabella non ancora aggiornata: default it/EUR
+        }
         return [
             'usr_id'     => $user['usr_id'],
             'name'       => $user['name'],
@@ -357,6 +362,9 @@ class AuthService
             'group'      => $user['gruppo'],
             'company_id' => (int)$user['company_id'],
             'lang'       => $user['lang'] ?? 'it',
+            // Profilo della company (lingua dei documenti, valuta, fatturazione SDI): serve al frontend
+            'company_lang'     => $company['lingua'] ?? 'it',
+            'company_currency' => $company['valuta'] ?? 'EUR',
         ];
     }
 

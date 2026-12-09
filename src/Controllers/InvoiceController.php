@@ -261,6 +261,10 @@ class InvoiceController extends BaseController
             ? ($this->invoiceService->companyIdForInvoice($id) ?? $user['company_id'])
             : $user['company_id'];
 
+        if (!$this->invoiceXmlService->isAvailable((int) $companyId)) {
+            return $this->badRequest($response, 'La fattura elettronica (XML SDI) è disponibile solo per le company in lingua italiana');
+        }
+
         $xml = $this->invoiceXmlService->generate($id, $companyId);
         if ($xml === null) {
             return $this->notFound($response, 'Fattura non trovata');

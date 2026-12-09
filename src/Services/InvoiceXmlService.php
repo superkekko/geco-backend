@@ -168,6 +168,12 @@ class InvoiceXmlService
     }
 
     /** tipo_doc in geco è testo libero in italiano (Fattura/Nota di credito/...); l'XML SDI vuole i codici TDxx. */
+    /** La fattura elettronica SDI esiste solo per le company in lingua italiana. */
+    public function isAvailable(int $companyId): bool
+    {
+        return ($this->db->queryFirstField('SELECT lingua FROM company WHERE id = %i', $companyId) ?: 'it') === 'it';
+    }
+
     private function mapTipoDoc(string $tipoDoc): string
     {
         return match ($tipoDoc) {
