@@ -50,6 +50,8 @@ jobs:
           php-version: '8.2'
           extensions: pdo_mysql, mbstring, gd, xml, curl
           tools: composer:v2
+      - name: Installa poppler-utils (pdftotext, usato dal test del PDF fattura)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
       - name: Installa le dipendenze
         run: composer install --no-interaction --prefer-dist
       - name: Schema del database
