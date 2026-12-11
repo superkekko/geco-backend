@@ -272,4 +272,23 @@ codes=[call('POST','/auth/forgot-password',{'email':f'x{i}@example.test'})[0] fo
 check('forgot: limite per IP → 429', codes[-1]==429, codes)
 db("TRUNCATE login_attempt")
 
+# --- Lingua delle risposte (i18n): Accept-Language, altrimenti user.lang del token
+EN={'Accept-Language':'en'}; IT={'Accept-Language':'it'}
+c,b=call('POST','/auth/login',{'username':'nessuno','password':'x'},headers=EN); check('i18n: errore login in inglese (header en)', c==401 and b.get('error')=='Invalid credentials', (c,b))
+c,b=call('POST','/auth/login',{'username':'nessuno','password':'x'},headers=IT); check('i18n: errore login in italiano (header it)', c==401 and b.get('error')=='Credenziali non valide', (c,b))
+c,b=call('POST','/auth/login',{'username':'nessuno','password':'x'}); check('i18n: senza header → italiano', b.get('error')=='Credenziali non valide', (c,b))
+c,b=call('GET','/clients',headers=EN); check('i18n: token mancante in inglese', c==401 and b.get('error')=='Missing token', (c,b))
+c,b=call('GET','/clients/99999999',token=TA,headers=EN); check('i18n: 404 applicativo in inglese', c in (403,404) and b.get('error') in ('Client not found','Access denied'), (c,b))
+c,b=call('GET','/clients/99999999',token=TA,headers=IT); check('i18n: 404 applicativo in italiano', c in (403,404) and b.get('error') in ('Cliente non trovato','Accesso negato'), (c,b))
+c,b=call('POST','/clients',{},token=TA,headers=EN); check('i18n: validazione in inglese', c==400 and 'required' in json.dumps(b) and 'obbligatori' not in json.dumps(b), (c,b))
+db("UPDATE user SET lang='en' WHERE usr_id='admin-b'")
+TAen=login('admin-b')['access_token']
+c,b=call('GET','/clients/99999999',token=TAen); check('i18n: senza header usa user.lang del token (en)', b.get('error') in ('Client not found','Access denied'), (c,b))
+c,b=call('GET','/clients/99999999',token=TAen,headers=IT); check('i18n: l\'header ha la precedenza su user.lang', b.get('error') in ('Cliente non trovato','Accesso negato'), (c,b))
+db("UPDATE user SET lang='it' WHERE usr_id='admin-b'")
+c,b=call('GET','/notifications',token=TA,headers=EN); check('i18n: notifiche accessibili in inglese', c==200, (c,))
+c,b=call('GET','/dashboard/superadmin',token=TS,headers=EN)
+if c==200:
+    labs=b.get('charts',{}).get('browsers',{}).get('labels',[]); check('i18n: etichette grafico browser senza italiano', not ({'Altro','Sconosciuto'} & set(labs)), labs)
+
 print(f"\n{sum(1 for _,ok in res if ok)}/{len(res)} ok"); sys.exit(0 if all(ok for _,ok in res) else 1)

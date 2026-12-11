@@ -55,6 +55,11 @@ class JwtMiddleware implements MiddlewareInterface
             ->withAttribute('jwt', $decoded)
             ->withAttribute('current_user', (array) $decoded->user);
 
+        // Nessuna lingua esplicita nella richiesta: usa quella salvata sull'utente
+        if (!$request->getAttribute('locale_explicit')) {
+            \Geco\Support\I18n::setLocale($decoded->user->lang ?? null);
+        }
+
         return $handler->handle($request);
     }
 
@@ -63,7 +68,7 @@ class JwtMiddleware implements MiddlewareInterface
         /** @var ResponseFactoryInterface $factory */
         $factory  = $this->container->get(ResponseFactoryInterface::class);
         $response = $factory->createResponse(401);
-        $response->getBody()->write(json_encode(['error' => $message]));
+        $response->getBody()->write(json_encode(\Geco\Support\I18n::translatePayload(['error' => $message])));
         return $response->withHeader('Content-Type', 'application/json');
     }
 }

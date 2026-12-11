@@ -15,7 +15,7 @@ abstract class BaseController
     protected function json(ResponseInterface $response, mixed $data, int $status = 200): ResponseInterface
     {
         $response->getBody()->write(
-            json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+            json_encode(\Geco\Support\I18n::translatePayload($data), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
         );
 
         return $response

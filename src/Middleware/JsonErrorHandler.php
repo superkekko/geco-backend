@@ -28,7 +28,7 @@ class JsonErrorHandler extends ErrorHandler
         }
 
         $response = $this->responseFactory->createResponse($statusCode);
-        $response->getBody()->write(json_encode($payload, JSON_UNESCAPED_UNICODE));
+        $response->getBody()->write(json_encode(\Geco\Support\I18n::translatePayload($payload), JSON_UNESCAPED_UNICODE));
 
         return $response->withHeader('Content-Type', 'application/json');
     }
