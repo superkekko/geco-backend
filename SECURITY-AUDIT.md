@@ -1,126 +1,128 @@
-# GECO — Rapporto di audit di sicurezza pre-produzione
+🇬🇧 English · [🇮🇹 Italiano](SECURITY-AUDIT.it.md)
 
-Data: 2-3 dicembre 2026 · Ambito: `geco-be` (PHP 8.2 / Slim 4 / MeekroDB) e `geco-fe` (Vue 3, nessuna build).
-Metodo: lettura del codice (autenticazione, autorizzazioni, upload, servizi, frontend), ricerche mirate di pattern a rischio, lint PHP di tutti i file e una **suite di test end-to-end** (`tests/security/`, 124 controlli) eseguita contro il backend reale con un MariaDB di prova e dati demo, con due company e un SuperAdmin. **Non è stato possibile eseguire `composer audit`** dalla sessione di lavoro (Packagist non raggiungibile): lo esegue la CI di GitHub (vedi «Limiti dell'audit»).
+# GECO — Pre-production security audit report
 
-## Esito in breve
+Date: 2-3 December 2026 · Scope: `geco-be` (PHP 8.2 / Slim 4 / MeekroDB) and `geco-fe` (Vue 3, no build).
+Method: code review (authentication, authorization, upload, services, frontend), targeted searches for risky patterns, PHP lint of all files and an **end-to-end test suite** (`tests/security/`, 124 checks) run against the real backend with a test MariaDB and demo data, with two companies and a SuperAdmin. **It was not possible to run `composer audit`** from the working session (Packagist unreachable): it is run by the GitHub CI (see "Audit limits").
 
-Il codice era già in buona forma su SQL injection (tutte le query usano placeholder; le poche interpolazioni arrivano da whitelist interne), XSS (nessun `v-html`/`innerHTML` nel frontend), CORS (whitelist) e gestione password (bcrypt cost 12, reset con token casuale a 64 hex).
+## Summary of results
 
-Il problema vero era l'**isolamento tra company**: più endpoint accettavano id numerici dal client senza verificare che appartenessero alla company dell'utente. Sono stati corretti. **Finché non applichi queste correzioni e le azioni manuali della sezione «Prima del go-live», non consiglio la messa in produzione con più company reali.**
+The code was already in good shape on SQL injection (all queries use placeholders; the few interpolations come from internal whitelists), XSS (no `v-html`/`innerHTML` in the frontend), CORS (whitelist) and password handling (bcrypt cost 12, reset with a random 64-hex token).
 
-| # | Gravità | Problema | Stato |
+The real problem was **isolation between companies**: several endpoints accepted numeric ids from the client without checking that they belonged to the user's company. They have been fixed. **Until you apply these fixes and the manual actions in the "Before go-live" section, I do not recommend going to production with multiple real companies.**
+
+| # | Severity | Issue | Status |
 |---|---------|----------|-------|
-| 1 | Critica | Un Admin poteva modificare/disattivare/eliminare/reimpostare la password di utenti di **altre company** (e dei SuperAdmin) via `PUT/DELETE /api/users/{id}` | Corretto |
-| 2 | Critica | Un Admin poteva assegnare il ruolo `SuperAdmin` (a sé o ad altri), anche tramite import utenti | Corretto |
-| 3 | Alta | `.env` con segreti reali, `var/log/app.log` e `data/upload/` presenti nell'archivio ricevuto | **Azione manuale** |
-| 4 | Alta | `APP_ENV=development` e `APP_URL` col backend in `http://` (link di reset errati e non cifrati) | **Azione manuale** |
-| 5 | Alta | Sotto-risorse per id senza controllo di appartenenza: note (task, issue, client, dipendenti, preventivi), persone di contatto, attività preventivo, righe fattura, righe e spese timesheet → lettura/modifica/cancellazione cross-company o cross-utente | Corretto |
-| 6 | Alta | `DELETE` di task, issue, clienti, preventivi senza verifica di accesso alla risorsa (cross-company) | Corretto |
-| 7 | Media | `JWT_SECRET` con fallback `change-me`: con segreto debole si possono forgiare token (anche SuperAdmin) | Corretto (blocco in produzione) |
-| 8 | Media | `user.sede` (testo libero) finiva in URL e nome file di cache delle festività (path traversal in scrittura / SSRF limitata) | Corretto |
-| 9 | Media | Refresh token salvati in chiaro nel DB | Corretto (SHA-256) |
-| 10 | Media | Nessun header di sicurezza; redirect HTTPS commentato | Header aggiunti; HTTPS **azione manuale** |
-| 11 | Media | Vue/Vue Router/Tailwind da CDN con versioni flottanti e senza SRI, con token di sessione in `localStorage` | Vue/Router ora locali e fissi; Tailwind fissato |
-| 12 | Media | Blocco account permanente dopo 5 tentativi: chiunque conosca uno username può bloccarlo (DoS); nessun rate limit per IP | Corretto (blocco a tempo `LOCKOUT_MINUTES`, rate limit per IP su login e forgot-password; su installazioni esistenti eseguire `sql/upgrade-2026_12-sicurezza.sql`) |
-| 13 | Bassa | Nessun return in `getEmployeeIds` per ruoli non-HR → errore 500 | Corretto |
-| 14 | Bassa | Enumerazione utenti per tempo di risposta al login | Corretto |
-| 15 | Bassa | Log con username/email; messaggio JWT verboso; `X-Forwarded-For` non validato | Corretto |
-| 16 | Bassa | Nome file nell'header `Content-Disposition` non ripulito; mancava `nosniff` | Corretto |
-| 17 | Bug | Dashboard: conteggi timesheet sempre 0 (`'year_month'` letterale, colonna reale `period`) | Corretto |
-| 18 | Bassa | dompdf 1.2.1 (vecchio) in `vendor-extra/` | Raccomandazione |
-| 19 | Alta | Creando task, issue, progetti, preventivi, fatture, pianificazioni o righe timesheet si poteva indicare l'id di un cliente/progetto/task di **un'altra company**; la fattura copiava l'anagrafica di quel cliente (fuga di dati) | Corretto |
-| 20 | Critica | Ruolo **Human Resource**: `PUT /api/employees/{id}` con `action=user` modificava **qualsiasi utente di qualsiasi company** e ne cambiava il ruolo (anche in SuperAdmin); un dipendente poteva essere collegato a utenti di altre company, e il cambio stato ne attivava/disattivava l'account | Corretto |
-| 21 | Media | Refresh token riutilizzabile entro il secondo successivo alla rotazione (`>=` al posto di `>`) | Corretto |
-| 22 | Bassa | JWT malformato (es. `abc.def.ghi`) causava un 500 invece di un 401; creare cliente, issue o dipendente restituiva 500 (id stringa con `strict_types`) dopo aver già inserito il record; il seed non assegnava la password all'admin demo; destinatari email non validati nel mailer SMTP | Corretto |
+| 1 | Critical | An Admin could modify/deactivate/delete/reset the password of users of **other companies** (and of SuperAdmins) via `PUT/DELETE /api/users/{id}` | Fixed |
+| 2 | Critical | An Admin could assign the `SuperAdmin` role (to themselves or others), also through user import | Fixed |
+| 3 | High | `.env` with real secrets, `var/log/app.log` and `data/upload/` present in the archive received | **Manual action** |
+| 4 | High | `APP_ENV=development` and `APP_URL` with the backend over `http://` (wrong, unencrypted reset links) | **Manual action** |
+| 5 | High | Sub-resources by id without ownership check: notes (task, issue, client, employees, quotes), contact persons, quote activities, invoice lines, timesheet lines and expenses → cross-company or cross-user read/modify/delete | Fixed |
+| 6 | High | `DELETE` of tasks, issues, clients, quotes without checking access to the resource (cross-company) | Fixed |
+| 7 | Medium | `JWT_SECRET` with `change-me` fallback: with a weak secret tokens can be forged (even SuperAdmin) | Fixed (blocked in production) |
+| 8 | Medium | `user.sede` (free text) ended up in the URL and cache file name of holidays (write path traversal / limited SSRF) | Fixed |
+| 9 | Medium | Refresh tokens stored in plain text in the DB | Fixed (SHA-256) |
+| 10 | Medium | No security headers; HTTPS redirect commented out | Headers added; HTTPS **manual action** |
+| 11 | Medium | Vue/Vue Router/Tailwind from CDN with floating versions and no SRI, with session token in `localStorage` | Vue/Router now local and pinned; Tailwind pinned |
+| 12 | Medium | Permanent account lock after 5 attempts: anyone who knows a username can lock it (DoS); no per-IP rate limit | Fixed (timed lock `LOCKOUT_MINUTES`, per-IP rate limit on login and forgot-password; on existing installs run `sql/upgrade-2026_12-sicurezza.sql`) |
+| 13 | Low | No return in `getEmployeeIds` for non-HR roles → 500 error | Fixed |
+| 14 | Low | User enumeration through login response time | Fixed |
+| 15 | Low | Logs with username/email; verbose JWT message; `X-Forwarded-For` not validated | Fixed |
+| 16 | Low | File name in the `Content-Disposition` header not sanitized; `nosniff` missing | Fixed |
+| 17 | Bug | Dashboard: timesheet counts always 0 (literal `'year_month'`, real column `period`) | Fixed |
+| 18 | Low | dompdf 1.2.1 (old) in `vendor-extra/` | Recommendation |
+| 19 | High | When creating tasks, issues, projects, quotes, invoices, schedules or timesheet lines one could specify the id of a client/project/task of **another company**; the invoice copied that client's master data (data leak) | Fixed |
+| 20 | Critical | **Human Resource** role: `PUT /api/employees/{id}` with `action=user` modified **any user of any company** and changed their role (even to SuperAdmin); an employee could be linked to users of other companies, and the status change activated/deactivated their account | Fixed |
+| 21 | Medium | Refresh token reusable within the second following rotation (`>=` instead of `>`) | Fixed |
+| 22 | Low | Malformed JWT (e.g. `abc.def.ghi`) caused a 500 instead of a 401; creating a client, issue or employee returned 500 (string id with `strict_types`) after the record had already been inserted; the seed did not assign the password to the demo admin; email recipients not validated in the SMTP mailer | Fixed |
 
-## Dettaglio delle correzioni
+## Details of the fixes
 
-### 1–2. Gestione utenti (`UserService`)
-- `update()` e `delete()` ora cercano l'utente con `id = ? AND company_id = ?` (company dell'utente corrente). Prima la query non aveva filtro company.
-- Un utente non-SuperAdmin non può gestire un SuperAdmin.
-- Ruoli validati contro l'elenco noto; solo un SuperAdmin può assegnare `SuperAdmin`. Vale anche per l'import (che passa da `create()`).
-- Cambio password o disattivazione di un utente chiudono le sue sessioni (refresh token).
+### 1–2. User management (`UserService`)
+- `update()` and `delete()` now look up the user with `id = ? AND company_id = ?` (company of the current user). Previously the query had no company filter.
+- A non-SuperAdmin user cannot manage a SuperAdmin.
+- Roles validated against the known list; only a SuperAdmin can assign `SuperAdmin`. This also applies to import (which goes through `create()`).
+- Changing the password or deactivating a user closes their sessions (refresh tokens).
 
-### 5–6. Sotto-risorse e DELETE
-- Note, persone di contatto e attività preventivo: i metodi `editNote/deleteNote/editPerson/deletePerson/editActivity/deleteActivity` ora richiedono l'id del genitore già autorizzato dal controller e filtrano `id = ? AND id_genitore = ?`.
-- Righe fattura: query con `JOIN invoice` e `company_id` dell'utente.
-- Timesheet: righe e spese devono appartenere al timesheet autorizzato (`entryBelongsTo` / `expenseBelongsTo`), anche per `timesh_detail_id` nel body.
-- `DELETE` su task, issue, clienti, preventivi: aggiunto `canAccessResource` dopo il permesso.
+### 5–6. Sub-resources and DELETE
+- Notes, contact persons and quote activities: the methods `editNote/deleteNote/editPerson/deletePerson/editActivity/deleteActivity` now require the parent id already authorized by the controller and filter on `id = ? AND id_genitore = ?`.
+- Invoice lines: query with `JOIN invoice` and the user's `company_id`.
+- Timesheet: lines and expenses must belong to the authorized timesheet (`entryBelongsTo` / `expenseBelongsTo`), also for `timesh_detail_id` in the body.
+- `DELETE` on tasks, issues, clients, quotes: added `canAccessResource` after the permission check.
 
-### 7–9. Autenticazione
-- In produzione `public/index.php` rifiuta l'avvio (500 generico, dettaglio nel log PHP) se `JWT_SECRET` è assente, `change-me` o < 32 caratteri.
-- Refresh token salvati come SHA-256 (la colonna `varchar(250)` basta). **Effetto al deploy: le sessioni attive si chiudono e gli utenti devono rifare il login.**
-- Dopo `resetPassword` tutte le sessioni dell'utente vengono chiuse.
-- Login: `password_verify` fittizio quando l'utente non esiste (tempi uniformi).
-- Log: al posto di username/email si registra `usr_id`; messaggio JWT generico.
-- IP per `login_log`: se `X-Forwarded-For` non è un IP valido si usa `REMOTE_ADDR`.
+### 7–9. Authentication
+- In production `public/index.php` refuses to start (generic 500, details in the PHP log) if `JWT_SECRET` is missing, `change-me` or < 32 characters.
+- Refresh tokens stored as SHA-256 (the `varchar(250)` column is enough). **Effect at deploy: active sessions are closed and users must log in again.**
+- After `resetPassword` all the user's sessions are closed.
+- Login: dummy `password_verify` when the user does not exist (uniform timing).
+- Logs: `usr_id` is recorded instead of username/email; generic JWT message.
+- IP for `login_log`: if `X-Forwarded-For` is not a valid IP, `REMOTE_ADDR` is used.
 
-### 19–20. Riferimenti e dipendenti
-- Nuovo `AccessService::referencesInCompany()`: i campi `client_id`, `id_progetto`, `id_padre`, `id_task`, `id_project`, `project` devono puntare a record della stessa company, altrimenti 400 «Riferimento a un elemento non valido». Applicato a task, issue, progetti, preventivi, fatture (anche righe), pianificazioni, righe timesheet. Le query cliente di `InvoiceService` sono inoltre filtrate per company (difesa in profondità).
-- `EmployeeService::updateLinkedUser()`: l'utente deve essere quello collegato **a quel dipendente** e della stessa company; i ruoli devono essere noti; `SuperAdmin` lo assegna solo un SuperAdmin e `Admin` solo Admin/SuperAdmin. Il collegamento `usr_id` di un dipendente richiede un utente della stessa company e non SuperAdmin. `changeStatus` agisce solo sull'utente della stessa company.
-- Nota di comportamento: il ruolo Human Resource non può più assegnare `Admin`. Se serve, va concesso esplicitamente.
+### 19–20. References and employees
+- New `AccessService::referencesInCompany()`: the fields `client_id`, `id_progetto`, `id_padre`, `id_task`, `id_project`, `project` must point to records of the same company, otherwise 400 "Riferimento a un elemento non valido". Applied to tasks, issues, projects, quotes, invoices (including lines), schedules, timesheet lines. The client queries of `InvoiceService` are also filtered by company (defense in depth).
+- `EmployeeService::updateLinkedUser()`: the user must be the one linked **to that employee** and of the same company; roles must be known; `SuperAdmin` can only be assigned by a SuperAdmin and `Admin` only by Admin/SuperAdmin. The `usr_id` link of an employee requires a user of the same company who is not a SuperAdmin. `changeStatus` acts only on the user of the same company.
+- Behavior note: the Human Resource role can no longer assign `Admin`. If needed, it must be granted explicitly.
 
-### 8, 13, 16, 17. Altro backend
-- `HolidayService`: `sede` ridotta a codice paese a 2 lettere (`"Trento (IT)"` → `IT`, altrimenti `IT`); i risultati vuoti per errore di rete non vengono più salvati in cache per 30 giorni. Effetto collaterale utile: prima `"Trento (IT)"` non produceva mai festività.
-- `AccessService::getEmployeeIds` ritorna `[]` per i ruoli senza accesso.
-- `AuthService`: il refresh token ruotato non è più riutilizzabile (`token_expire > NOW()`); `JwtMiddleware` risponde 401 anche per token con payload non decodificabile; `addEvent` riceve sempre un `int`; `SmtpMailer` scarta destinatari non validi (niente iniezione di comandi SMTP); `bin/seed-fake-data.php` assegna la password all'admin demo.
-- `FileController::download`: nome file ripulito, `filename*` UTF-8, `X-Content-Type-Options: nosniff`.
-- `DashboardService`: `period = ?` e `LEFT(t.period, 4) = ?` al posto di `'year_month'` / `YEAR('year_month')`.
+### 8, 13, 16, 17. Other backend
+- `HolidayService`: `sede` reduced to a 2-letter country code (`"Trento (IT)"` → `IT`, otherwise `IT`); empty results caused by network errors are no longer cached for 30 days. Useful side effect: previously `"Trento (IT)"` never produced any holidays.
+- `AccessService::getEmployeeIds` returns `[]` for roles without access.
+- `AuthService`: the rotated refresh token is no longer reusable (`token_expire > NOW()`); `JwtMiddleware` responds 401 also for tokens with an undecodable payload; `addEvent` always receives an `int`; `SmtpMailer` discards invalid recipients (no SMTP command injection); `bin/seed-fake-data.php` assigns the password to the demo admin.
+- `FileController::download`: sanitized file name, UTF-8 `filename*`, `X-Content-Type-Options: nosniff`.
+- `DashboardService`: `period = ?` and `LEFT(t.period, 4) = ?` instead of `'year_month'` / `YEAR('year_month')`.
 
-### 10–11. Header e frontend
-- `geco-be/public/.htaccess`: nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy, `Cache-Control: no-store`, CSP `default-src 'none'`, HSTS (solo se la richiesta è HTTPS), `Options -Indexes`, file nascosti negati. Redirect HTTPS lasciato commentato con la nota sul reverse proxy.
-- `geco-fe/.htaccess` (nuovo): nosniff, Referrer-Policy, Permissions-Policy, `frame-ancestors 'none'`, HSTS.
-- `geco-fe/index.html`: Vue 3.5.46 e Vue Router 4.6.4 serviti da `js/vendor/` (con licenze), importmap locale; Tailwind fissato a 3.4.17.
-- `.gitignore`: ora ignora anche `data/upload/*`.
+### 10–11. Headers and frontend
+- `geco-be/public/.htaccess`: nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy, `Cache-Control: no-store`, CSP `default-src 'none'`, HSTS (only if the request is HTTPS), `Options -Indexes`, hidden files denied. HTTPS redirect left commented out with the note about the reverse proxy.
+- `geco-fe/.htaccess` (new): nosniff, Referrer-Policy, Permissions-Policy, `frame-ancestors 'none'`, HSTS.
+- `geco-fe/index.html`: Vue 3.5.46 and Vue Router 4.6.4 served from `js/vendor/` (with licenses), local importmap; Tailwind pinned to 3.4.17.
+- `.gitignore`: now also ignores `data/upload/*`.
 
-## Prima del go-live (azioni manuali — non correggibili dal codice)
+## Before go-live (manual actions — not fixable from code)
 
-1. **Ruota subito** `JWT_SECRET` (`openssl rand -hex 32`) e la password del DB: il `.env` reale è transitato in un archivio. Cambia anche l'eventuale password SMTP. Dopo la rotazione del segreto JWT tutte le sessioni decadono (atteso).
-2. Imposta `APP_ENV=production` (nasconde gli errori e attiva il livello di log Warning).
-3. Imposta `APP_URL` all'URL **https del frontend** (non del backend) e configura `MAIL_*`: oggi senza SMTP nessuno riceve il link di reset.
-4. DocumentRoot di Web Station = `geco-be/public` e `geco-fe`. Verifica da fuori che `https://…/.env`, `…/vendor/composer.json`, `…/var/log/app.log`, `…/data/` rispondano 403/404.
-5. Non includere mai `.env`, `var/`, `data/upload/` nei pacchetti. Cancella `var/log/app.log` esistente: contiene username, email e path.
-6. HTTPS ovunque (Cloudflare Tunnel o certificato Synology); poi abilita il redirect in `.htaccess` (variante `X-Forwarded-Proto` se dietro proxy). Se qualche header non compare, abilita `mod_headers` in Web Station.
-7. Permessi file: `.env` 600 (leggibile solo dall'utente web), `var/` e `data/upload/` scrivibili solo dall'utente web (non 777: oggi `data/` e `data/upload/` sono 777 nell'archivio).
-8. `CORS_ORIGINS` solo con l'origine https del frontend (già così).
-9. Database: utente applicativo con soli privilegi DML sullo schema `geco` (niente `DROP/ALTER/FILE`), non raggiungibile da Internet. Backup automatici e prova di ripristino.
-10. Tabella `user_session`: nessuna migrazione necessaria; le righe vecchie (token in chiaro) non corrispondono più e scadono da sole.
-11. Dopo il deploy: prova con due company di test che un Admin dell'una non veda/modifichi nulla dell'altra (utenti, task, note, timesheet, file).
+1. **Rotate immediately** `JWT_SECRET` (`openssl rand -hex 32`) and the DB password: the real `.env` travelled in an archive. Also change any SMTP password. After rotating the JWT secret all sessions expire (expected).
+2. Set `APP_ENV=production` (hides errors and enables the Warning log level).
+3. Set `APP_URL` to the **https URL of the frontend** (not the backend) and configure `MAIL_*`: today without SMTP nobody receives the reset link.
+4. Web Station DocumentRoot = `geco-be/public` and `geco-fe`. Verify from outside that `https://…/.env`, `…/vendor/composer.json`, `…/var/log/app.log`, `…/data/` respond 403/404.
+5. Never include `.env`, `var/`, `data/upload/` in packages. Delete the existing `var/log/app.log`: it contains usernames, emails and paths.
+6. HTTPS everywhere (Cloudflare Tunnel or Synology certificate); then enable the redirect in `.htaccess` (`X-Forwarded-Proto` variant if behind a proxy). If some header does not appear, enable `mod_headers` in Web Station.
+7. File permissions: `.env` 600 (readable only by the web user), `var/` and `data/upload/` writable only by the web user (not 777: today `data/` and `data/upload/` are 777 in the archive).
+8. `CORS_ORIGINS` only with the https origin of the frontend (already the case).
+9. Database: application user with DML-only privileges on the `geco` schema (no `DROP/ALTER/FILE`), not reachable from the Internet. Automatic backups and restore test.
+10. `user_session` table: no migration needed; old rows (plain-text tokens) no longer match and expire on their own.
+11. After deploy: test with two test companies that an Admin of one cannot see/modify anything of the other (users, tasks, notes, timesheets, files).
 
-## Raccomandazioni (non applicate)
+## Recommendations (not applied)
 
-- **Rate limiting e blocco account — risolto.** Blocco a tempo (`user.locked_until`), 20 login falliti/IP in 15 min → 429, forgot-password 5/IP e 3/email/ora. Attenzione: dietro proxy/tunnel imposta `CLIENT_IP_HEADER`, altrimenti l'IP visto è sempre quello del proxy.
-- **Access token da 8 h** con ruoli nel payload: un utente disattivato o declassato mantiene i vecchi privilegi fino a scadenza. Valuta 15–60 minuti (il refresh c'è già) oppure un controllo `valid` a ogni richiesta.
-- **Token in `localStorage`**: leggibili da qualsiasi XSS. Oggi non ho trovato sink XSS, ma il rischio resta legato agli script di terze parti. Tailwind via CDN (`cdn.tailwindcss.com`) è pensato per sviluppo; per la produzione conviene una build Tailwind locale e poi una CSP restrittiva. Con le attuali template stringhe Vue servirebbe `'unsafe-eval'` (compilatore runtime) e `'unsafe-inline'`, quindi la CSP ora darebbe poca protezione: per questo non l'ho attivata.
-- **Token di reset** salvato in chiaro (24 h, monouso): serve in chiaro perché `send-pending-mail` può rispedire il link. Accettabile; alternativa: rigenerarlo a ogni rinvio e salvare l'hash.
-- **Upload** — blocklist e controllo del contenuto: risolti (vedi «Aggiornamento: upload e log»). Resta assente una scansione antivirus.
-- **Upload massimo e body**: verifica `upload_max_filesize`/`post_max_size` PHP coerenti con `MAX_UPLOAD_MB`.
-- **dompdf 1.2.1** (`vendor-extra/`): vecchio; aggiorna alla 3.x. `isRemoteEnabled` è già `false` (corretto).
-- **Dipendenze Composer**: eseguire `composer audit` dove la rete lo consente e aggiornare periodicamente. Versioni nel lock: slim 4.15.2, slim/psr7 1.8.0, firebase/php-jwt 7.1.0, monolog 3.10.0, php-di 7.1.1, meekrodb 3.1.5, respect/validation 2.4.12.
-- **Log** — rotazione risolta; resta da verificare che `var/log` non sia esposto dal web server.
-- **Test automatici**: `tests/security/` (vedi README) e il workflow `.github/workflows/ci.yml` li eseguono a ogni push insieme a lint PHP e `composer audit`. Ogni nuovo endpoint che riceve id dal client dovrebbe avere un caso di test «utente di un'altra company».
+- **Rate limiting and account lock — resolved.** Timed lock (`user.locked_until`), 20 failed logins/IP in 15 min → 429, forgot-password 5/IP and 3/email/hour. Note: behind a proxy/tunnel set `CLIENT_IP_HEADER`, otherwise the IP seen is always that of the proxy.
+- **8 h access token** with roles in the payload: a deactivated or demoted user keeps the old privileges until expiry. Consider 15–60 minutes (refresh already exists) or a `valid` check on every request.
+- **Token in `localStorage`**: readable by any XSS. Today I found no XSS sinks, but the risk remains tied to third-party scripts. Tailwind via CDN (`cdn.tailwindcss.com`) is meant for development; for production a local Tailwind build followed by a restrictive CSP is preferable. With the current Vue template strings `'unsafe-eval'` (runtime compiler) and `'unsafe-inline'` would be needed, so the CSP would offer little protection now: that is why I did not enable it.
+- **Reset token** stored in plain text (24 h, single use): needed in plain text because `send-pending-mail` may resend the link. Acceptable; alternative: regenerate it at every resend and store the hash.
+- **Upload** — blocklist and content check: resolved (see "Update: upload and logs"). Antivirus scanning is still absent.
+- **Maximum upload and body**: check that PHP `upload_max_filesize`/`post_max_size` are consistent with `MAX_UPLOAD_MB`.
+- **dompdf 1.2.1** (`vendor-extra/`): old; upgrade to 3.x. `isRemoteEnabled` is already `false` (correct).
+- **Composer dependencies**: run `composer audit` where the network allows it and update periodically. Versions in the lock: slim 4.15.2, slim/psr7 1.8.0, firebase/php-jwt 7.1.0, monolog 3.10.0, php-di 7.1.1, meekrodb 3.1.5, respect/validation 2.4.12.
+- **Logs** — rotation resolved; it remains to verify that `var/log` is not exposed by the web server.
+- **Automated tests**: `tests/security/` (see README) and the workflow `.github/workflows/ci.yml` run them on every push together with PHP lint and `composer audit`. Every new endpoint that receives ids from the client should have a "user of another company" test case.
 
-## Limiti dell'audit
+## Audit limits
 
-- Le correzioni sono verificate con una suite end-to-end (107 controlli) su MariaDB 10.11, PHP 8.2 e dati demo, in modalità `development`; la guardia sul segreto JWT è stata provata anche in `production`. Non è stato provato un giro completo da browser col frontend, né l'invio reale delle email.
-- `composer audit` non eseguibile dalla sessione (Packagist non raggiungibile): lo esegue la CI di GitHub. Se segnala vulnerabilità, vanno aggiornate le librerie indicate.
-- Letti per intero o in gran parte: autenticazione, middleware, `AccessService`, `UserService`, `EmployeeService`, `FileController/Service`, controller principali, rotte, `ScheduleService`, `ExportService` (query), `SmtpMailer`, frontend (client HTTP, store, ricerca sink). **Non approfonditi**: `CronService` (nessuna esecuzione di comandi esterni trovata), `InvoiceXmlService`, `ProjectService`/`TimesheetService` oltre ai punti citati, e il codice in `vendor-extra/` (a parte la versione di dompdf).
-- Nessun test di penetrazione dinamico, nessuna verifica della configurazione reale di Synology/Cloudflare.
+- The fixes were verified with an end-to-end suite (107 checks) on MariaDB 10.11, PHP 8.2 and demo data, in `development` mode; the JWT secret guard was also tested in `production`. A full browser run with the frontend was not tested, nor was real email sending.
+- `composer audit` could not be run from the session (Packagist unreachable): it is run by the GitHub CI. If it reports vulnerabilities, the indicated libraries must be updated.
+- Read in full or in large part: authentication, middleware, `AccessService`, `UserService`, `EmployeeService`, `FileController/Service`, main controllers, routes, `ScheduleService`, `ExportService` (queries), `SmtpMailer`, frontend (HTTP client, store, sink search). **Not examined in depth**: `CronService` (no execution of external commands found), `InvoiceXmlService`, `ProjectService`/`TimesheetService` beyond the points cited, and the code in `vendor-extra/` (apart from the dompdf version).
+- No dynamic penetration testing, no verification of the real Synology/Cloudflare configuration.
 
-## File modificati
+## Modified files
 
 Backend: `public/index.php`, `public/.htaccess`, `.gitignore`, `data/upload/.gitkeep`, `SECURITY-AUDIT.md`, `tests/security/*`, `.github/*`, `bin/seed-fake-data.php`, `src/Mail/SmtpMailer.php`;
 `src/Controllers/{Auth,Client,Employee,File,Issue,Quotation,Task,Timesheet}Controller.php`;
 `src/Middleware/JwtMiddleware.php`;
 `src/Services/{Access,Auth,Client,Dashboard,Employee,Holiday,Invoice,Issue,Quotation,Task,Timesheet,User}Service.php`.
-Frontend: `index.html`, `.htaccess`, `js/vendor/*` (nuovi).
+Frontend: `index.html`, `.htaccess`, `js/vendor/*` (new).
 
-## Aggiornamento: upload e log
+## Update: upload and logs
 
-- **Upload**: rifiutati i file con estensioni eseguibili/script (anche come estensione intermedia, es. `fattura.php.pdf`), i file con contenuto eseguibile (Windows/Linux/macOS) qualunque sia il nome, e pdf/png/jpg/gif/docx/xlsx/pptx/zip la cui firma non corrisponde all'estensione. I file restano comunque fuori dalla cartella web e vengono scaricati solo come allegato.
-- **Log**: rotazione giornaliera (`var/log/app-AAAA-MM-GG.log`), ultimi 14 giorni, permessi 0640. Il vecchio `app.log` può essere cancellato.
+- **Upload**: files with executable/script extensions are rejected (also as an intermediate extension, e.g. `fattura.php.pdf`), as are files with executable content (Windows/Linux/macOS) whatever the name, and pdf/png/jpg/gif/docx/xlsx/pptx/zip files whose signature does not match the extension. Files still stay outside the web folder and are downloaded only as attachments.
+- **Logs**: daily rotation (`var/log/app-YYYY-MM-DD.log`), last 14 days, permissions 0640. The old `app.log` can be deleted.
 
-## Aggiornamento: registro delle azioni sensibili
+## Update: log of sensitive actions
 
-Nuova tabella `audit_log` (in `sql/upgrade-2026_12-sicurezza.sql`) e endpoint `GET /api/audit-log` (Admin: propria company; SuperAdmin: tutte). Registra accessi, reset password, gestione utenti/ruoli/company, eliminazioni, upload, export/import e cron con utente, IP ed esito (anche i rifiuti 403). Mai password, token o valori dei campi. Conservazione `AUDIT_RETENTION_DAYS` (default 365). Checklist operativa: `GO-LIVE.md`.
+New `audit_log` table (in `sql/upgrade-2026_12-sicurezza.sql`) and `GET /api/audit-log` endpoint (Admin: own company; SuperAdmin: all). It records logins, password resets, user/role/company management, deletions, uploads, export/import and cron with user, IP and outcome (including 403 denials). Never passwords, tokens or field values. Retention `AUDIT_RETENTION_DAYS` (default 365). Operational checklist: `GO-LIVE.md`.
