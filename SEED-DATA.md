@@ -1,109 +1,111 @@
-# GECO — Dati fittizi per demo/test (`seed-fake-data.php`)
+🇬🇧 English · [🇮🇹 Italiano](SEED-DATA.it.md)
 
-Genera una company completa con dati realistici (utenti, dipendenti,
-clienti, preventivi, progetti, task, issue, fatture) per provare l'app
-senza dover inserire tutto a mano. Pensato solo per sviluppo/test — vedi
-gli avvisi più sotto.
+# GECO — Fake data for demo/testing (`seed-fake-data.php`)
 
-## Uso
+Generates a complete company with realistic data (users, employees,
+clients, quotes, projects, tasks, issues, invoices) to try out the app
+without having to enter everything by hand. Intended only for development/testing — see
+the warnings below.
+
+## Usage
 
 ```
 cd geco-be
 php bin/seed-fake-data.php --size=demo --yes
 ```
 
-- `--size` — `demo` (default), `small` o `medium`. Più grande = più righe
-  generate in ogni tabella (utenti, clienti, progetti, task...).
-- `--yes` — obbligatorio. Senza, lo script si ferma e basta, senza
-  cancellare nulla: è la rete di sicurezza contro un lancio per sbaglio.
+- `--size` — `demo` (default), `small` or `medium`. Bigger = more rows
+  generated in each table (users, clients, projects, tasks...).
+- `--yes` — mandatory. Without it, the script just stops, without
+  deleting anything: it is the safety net against launching it by mistake.
 
-Se lo lanci senza argomenti aggiuntivi, o con una size non valida, stampa
-l'elenco delle opzioni ammesse e si ferma.
+If you launch it with no additional arguments, or with an invalid size, it prints
+the list of allowed options and stops.
 
-## Cosa genera
+## What it generates
 
-Per ogni esecuzione, UNA company con dentro:
+For each run, ONE company containing:
 
-| Size     | Utenti | Dipendenti | Clienti | Preventivi | Progetti | Task | Issue | Fatture |
+| Size     | Users | Employees | Clients | Quotes | Projects | Tasks | Issues | Invoices |
 |----------|-------:|-----------:|--------:|-----------:|---------:|-----:|------:|--------:|
 | demo     | 8      | 6          | 3       | 5          | 4        | 20   | 15    | 5       |
 | small    | 15     | 12         | 8       | 15         | 10       | 80   | 60    | 15      |
 | medium   | 25     | 20         | 15      | 30         | 20       | 200  | 150   | 30      |
 
-Gli utenti sono distribuiti sui ruoli di business (Project Manager, Tech
+Users are distributed across the business roles (Project Manager, Tech
 Leader, Project Supervisor, Seller, Seller Supervisor, Accounting, Human
-Resource, User), uno di ognuno a rotazione. Un dipendente su tre risulta
-collegato a un utente esistente, come capita nella realtà. Le fatture:
-circa i due terzi vengono generate già confermate, le restanti lasciate in
-bozza (utile anche per provare il blocco modifica sulle fatture
-confermate).
+Resource, User), one of each in rotation. One employee out of three is
+linked to an existing user, as happens in real life. Invoices:
+about two thirds are generated already confirmed, the rest left as
+drafts (also useful to test the edit lock on confirmed
+invoices).
 
-Include anche la prima fattura di abbonamento SaaS della company (generata
-automaticamente da `CompanyService::create()`, come per una company vera).
+It also includes the company's first SaaS subscription invoice (generated
+automatically by `CompanyService::create()`, as for a real company).
 
 ## Password
 
-**Tutti** gli utenti generati (incluso l'Admin della company) hanno la
-stessa password fissa:
+**All** generated users (including the company Admin) have the
+same fixed password:
 
 ```
 Demo1234!
 ```
 
-Lo username dell'Admin viene stampato a fine esecuzione (es.
-`admin-demo`), così come per tutti gli altri (`u-demo-1`, `u-demo-2`, ...
-nell'ordine in cui compaiono i ruoli elencati sopra — il primo generato è
-sempre Project Manager, poi Tech Leader, e così via a rotazione). Se ti
-serve sapere lo username di un ruolo specifico senza contare a mano:
+The Admin's username is printed at the end of the run (e.g.
+`admin-demo`), as are all the others (`u-demo-1`, `u-demo-2`, ...
+in the order in which the roles listed above appear — the first one generated is
+always Project Manager, then Tech Leader, and so on in rotation). If you
+need to know the username of a specific role without counting by hand:
 
 ```sql
 SELECT usr_id, name, gruppo FROM user WHERE company_id = (SELECT MAX(id) FROM company);
 ```
 
-## ⚠️ Cosa cancella
+## ⚠️ What it deletes
 
-Lo script **cancella prima di rigenerare**: company, utenti (tranne gli
-account SuperAdmin), clienti, dipendenti, progetti, task, issue, preventivi,
-fatture e le rispettive tabelle collegate (note, dettagli, watcher,
-timesheet, schedule...). Ogni volta che lo lanci riparti da zero, non si
-accumula.
+The script **deletes before regenerating**: companies, users (except
+SuperAdmin accounts), clients, employees, projects, tasks, issues, quotes,
+invoices and the respective linked tables (notes, details, watchers,
+timesheets, schedules...). Every time you launch it you start from scratch; nothing
+accumulates.
 
-**Mai toccati**: gli account **SuperAdmin** (identità della piattaforma,
-non dati di test) e la tabella **`cron`** (configurazione, non dati di
-test).
+**Never touched**: **SuperAdmin** accounts (platform identity,
+not test data) and the **`cron`** table (configuration, not test
+data).
 
-## ⚠️ Solo sviluppo/test
+## ⚠️ Development/testing only
 
-Lo script si rifiuta di partire se `APP_ENV` nel `.env` non è
-`development` — non deve mai girare, e non dovrebbe proprio essere
-presente, in un ambiente di produzione. Rimuovilo (o escludilo dal
-pacchetto di release) prima di un deploy live.
+The script refuses to start if `APP_ENV` in `.env` is not
+`development` — it must never run, and should not even be
+present, in a production environment. Remove it (or exclude it from the
+release package) before a live deploy.
 
-## Risoluzione problemi
+## Troubleshooting
 
 **`PHP Parse error: syntax error, unexpected '|', expecting variable`**
-(o errori simili di sintassi non riconosciuta) — il `php` che stai usando
-da riga di comando è più vecchio di quello richiesto (8.2+, vedi
-`composer.json`). Capita spesso quando il PHP-FPM del webserver e il `php`
-di sistema invocato da terminale sono due installazioni diverse (comune su
-Synology). Verifica con:
+(or similar unrecognized syntax errors) — the `php` you are using
+from the command line is older than the required one (8.2+, see
+`composer.json`). This often happens when the web server's PHP-FPM and the system
+`php` invoked from the terminal are two different installations (common on
+Synology). Check with:
 
 ```
 php -v
 ```
 
-Se è sotto la 8.2, usa il path completo alla versione giusta, es.:
+If it is below 8.2, use the full path to the right version, e.g.:
 
 ```
 /usr/local/bin/php8.2 bin/seed-fake-data.php --size=demo --yes
 ```
 
-**Si ferma su un `Errore durante 'creazione company'` o simili** — di
-solito è un problema di schema del database non aggiornato: vedi
-`INSTALL.md` e assicurati di aver applicato `sql/00-fresh-install.sql` (o,
-se il DB esisteva già da prima, le singole migration `sql/2026_07_*.sql`
-elencate lì) — in particolare quelle su `company` (colonne fiscali) e
-`user` (`passwd_hash`), le più probabili se non sono mai state applicate.
+**It stops on an `Errore durante 'creazione company'` or similar** — it is
+usually an outdated database schema problem: see
+`INSTALL.md` and make sure you applied `sql/00-fresh-install.sql` (or,
+if the DB already existed before, the individual `sql/2026_07_*.sql` migrations
+listed there) — in particular those on `company` (tax columns) and
+`user` (`passwd_hash`), the most likely if they were never applied.
 
-**Si ferma su un `Rifiutato: APP_ENV non è 'development'`** — è voluto,
-vedi sopra. Non forzarlo in produzione.
+**It stops on a `Rifiutato: APP_ENV non è 'development'`** — this is intended,
+see above. Do not force it in production.

@@ -1,258 +1,295 @@
-# GECO — Guida allo sviluppo e alla manutenzione
+🇬🇧 English · [🇮🇹 Italiano](DEVELOPMENT.it.md)
 
-Documento per chi deve modificare o estendere GECO. Per installare l'applicazione
-vedi [`INSTALL.md`](INSTALL.md).
+# GECO — Development and maintenance guide
 
-## 1. Panoramica
+Document for whoever needs to modify or extend GECO. To install the application
+see [`INSTALL.md`](INSTALL.md).
 
-GECO è un'applicazione multi-azienda (multi-tenant) per gestire clienti,
-preventivi, progetti, task, issue, timesheet, pianificazione e fatture. È
-divisa in due progetti indipendenti che dialogano solo via API REST/JSON:
+## 1. Overview
+
+GECO is a multi-company (multi-tenant) application for managing clients,
+quotations, projects, tasks, issues, timesheets, planning and invoices. It is
+split into two independent projects that talk only via REST/JSON API:
 
 ```
-Browser ──► geco-fe (file statici, Vue 3)
+Browser ──► geco-fe (static files, Vue 3)
    │
    └─ fetch + JWT ──► geco-be  public/index.php (Slim 4)
                          │  Middleware: CORS → JSON body → JWT
                          ▼
-                      Controller  (permessi, validazione, HTTP)
+                      Controller  (permissions, validation, HTTP)
                          ▼
-                      Service     (logica di business, query MeekroDB)
+                      Service     (business logic, MeekroDB queries)
                          ▼
                       MySQL / MariaDB
 ```
 
 | | Backend `geco-be` | Frontend `geco-fe` |
 |---|---|---|
-| Linguaggio | PHP 8.2+, `declare(strict_types=1)` | JavaScript ES modules |
-| Framework | Slim 4, PHP-DI, MeekroDB, firebase/php-jwt, Monolog | Vue 3 (Options API con `setup()`), Vue Router 4 |
-| Stile/UI | — | Tailwind via CDN, componenti in `js/components` |
-| Build | `composer install` | nessuna |
+| Language | PHP 8.2+, `declare(strict_types=1)` | JavaScript ES modules |
+| Framework | Slim 4, PHP-DI, MeekroDB, firebase/php-jwt, Monolog | Vue 3 (Options API with `setup()`), Vue Router 4 |
+| Style/UI | — | Tailwind via CDN, components in `js/components` |
+| Build | `composer install` | none |
 
-## 2. Struttura delle cartelle
+## 2. Folder structure
 
 **Backend**
 
-| Percorso | Contenuto |
-|----------|-----------|
-| `public/index.php` | Unico punto d'ingresso HTTP; `.htaccess` inoltra tutto qui |
-| `config/dependencies.php` | Container DI: impostazioni (`settings`), logger, connessione DB, servizi, controller |
-| `config/routes.php` | **Tutte** le rotte API |
-| `config/middleware.php` | Stack dei middleware e gestione errori |
-| `src/Controllers` | Uno per modulo; estendono `BaseController` |
-| `src/Services` | Logica di business, una classe per dominio |
-| `src/Middleware` | `CorsMiddleware`, `JsonBodyParserMiddleware`, `JwtMiddleware`, `JsonErrorHandler` |
-| `src/Mail`, `src/Support` | Client SMTP; utilità (`CronExpression`) |
-| `bin/` | Script da riga di comando: `cron-master.php` e job, seed |
-| `sql/` | `00-fresh-install.sql` (schema completo) e script di upgrade |
-| `resources/mail-templates` | Template HTML delle email |
-| `vendor-extra/` | Librerie copiate a mano (non da Composer): `dompdf` (PDF fatture), `fatturapa` (XML fattura elettronica), `fakerphp` (dati finti) |
-| `data/upload`, `var/log`, `var/cache` | Allegati, log, cache del container (non versionati) |
+| Path | Contents |
+|------|----------|
+| `public/index.php` | Single HTTP entry point; `.htaccess` forwards everything here |
+| `config/dependencies.php` | DI container: settings (`settings`), logger, DB connection, services, controllers |
+| `config/routes.php` | **All** API routes |
+| `config/middleware.php` | Middleware stack and error handling |
+| `src/Controllers` | One per module; they extend `BaseController` |
+| `src/Services` | Business logic, one class per domain |
+| `src/Middleware` | `CorsMiddleware`, `LocaleMiddleware`, `JsonBodyParserMiddleware`, `JwtMiddleware`, `JsonErrorHandler` |
+| `src/Mail`, `src/Support` | SMTP client; utilities (`CronExpression`, `I18n`) |
+| `bin/` | Command-line scripts: `cron-master.php` and jobs, seeds |
+| `sql/` | `00-fresh-install.sql` (full schema) and upgrade scripts |
+| `resources/mail-templates` | HTML email templates (Italian in the root, English in `en/`) |
+| `resources/lang/en.php` | Italian → English translation catalog of outgoing messages |
+| `tests/` | `tests/security` (end-to-end, needs a test DB) and `tests/i18n` (translator, no DB) |
+| `vendor-extra/` | Hand-copied libraries (not from Composer): `dompdf` (invoice PDFs), `fatturapa` (electronic invoice XML), `fakerphp` (fake data) |
+| `data/upload`, `var/log`, `var/cache` | Attachments, logs, container cache (not versioned) |
 
 **Frontend**
 
-| Percorso | Contenuto |
-|----------|-----------|
-| `index.html` | Carica Tailwind, importmap (Vue/Vue Router da unpkg), `js/app.js` |
+| Path | Contents |
+|------|----------|
+| `index.html` | Loads Tailwind, importmap (Vue/Vue Router from unpkg), `js/app.js` |
 | `js/config.js` | `API_BASE_URL` |
-| `js/router.js` | Rotte; `meta.public` marca le pagine senza login |
-| `js/auth/authStore.js` | Sessione (token in `localStorage`), login, recupero password, refresh |
-| `js/api/*.js` | Un client per modulo; `http.js` gestisce token, errori e retry su 401 |
-| `js/views/<modulo>/` | Elenco (`*ListView`), dettaglio (`*DetailView`), modali (`*FormModal`) |
-| `js/components/` | `DataTable`, `Modal`, `ConfirmDialog`, `SearchInput`, `PaginationBar`, `StatusBadge`, `FileList`, `NoteList`, `WatcherList`, `NumericInput`, `NotificationBell`, grafici dashboard |
-| `js/layout/AppShell.js` | Sidebar, topbar, menu con visibilità per ruolo |
+| `js/router.js` | Routes; `meta.public` marks pages without login |
+| `js/auth/authStore.js` | Session (token in `localStorage`), login, password recovery, refresh |
+| `js/api/*.js` | One client per module; `http.js` handles token, errors and retry on 401 |
+| `js/views/<module>/` | List (`*ListView`), detail (`*DetailView`), modals (`*FormModal`) |
+| `js/components/` | `DataTable`, `Modal`, `ConfirmDialog`, `SearchInput`, `PaginationBar`, `StatusBadge`, `FileList`, `NoteList`, `WatcherList`, `NumericInput`, `NotificationBell`, dashboard charts |
+| `js/layout/AppShell.js` | Sidebar, topbar, menu with role-based visibility |
 | `js/utils` | `format.js`, `roles.js`, `usePaginatedList.js` |
 
-## 3. Come funziona il backend
+## 3. How the backend works
 
-### Ciclo di una richiesta
+### Lifecycle of a request
 
-1. `JwtMiddleware` (solo sul gruppo di rotte protetto) valida l'header
-   `Authorization: Bearer …` e mette nella request l'attributo `current_user`,
-   letto dai controller con `$this->currentUser($request)`.
-2. Il controller controlla i permessi, valida l'input e chiama un service.
-3. Il service esegue le query e restituisce dati o un array `['success' => …]`.
-4. Il controller risponde con gli helper di `BaseController`: `ok`, `created`,
+1. `JwtMiddleware` (only on the protected route group) validates the
+   `Authorization: Bearer …` header and puts the `current_user` attribute on the request,
+   read by controllers with `$this->currentUser($request)`.
+2. The controller checks permissions, validates input and calls a service.
+3. The service runs the queries and returns data or a `['success' => …]` array.
+4. The controller responds with the `BaseController` helpers: `ok`, `created`,
    `noContent`, `badRequest`, `unauthorized`, `forbidden`, `notFound`.
 
-Gli errori sono sempre JSON: `{ "error": "messaggio" }`, più
-`"validation": [...]` per gli errori di validazione. Il frontend legge
-`error` per mostrare il messaggio.
+Errors are always JSON: `{ "error": "message" }`, plus
+`"validation": [...]` for validation errors. The frontend reads
+`error` to show the message.
 
-### Autenticazione
+### Authentication
 
-- `POST /api/auth/login` restituisce `access_token` (8 ore), `refresh_token`
-  (7 giorni) e i dati dell'utente. Il frontend, su un 401, chiama
-  `POST /api/auth/refresh` e ripete la richiesta una sola volta.
-- **Il payload del JWT contiene gruppo e company dell'utente**: se cambi i ruoli
-  di un utente, la modifica ha effetto solo quando il token viene rinnovato
-  (al massimo dopo la durata dell'access token) o al nuovo login.
-- Dopo `MAX_FAILED_ATTEMPTS` password errate l'account passa a `valid = 0`.
-- **Recupero password**: `POST /api/auth/forgot-password` (body `{email}`)
-  genera un token in `user.token_reset` valido 24 ore e spedisce il link;
+- `POST /api/auth/login` returns `access_token` (8 hours), `refresh_token`
+  (7 days) and the user data. On a 401, the frontend calls
+  `POST /api/auth/refresh` and repeats the request only once.
+- **The JWT payload contains the user's group and company**: if you change a
+  user's roles, the change only takes effect when the token is renewed
+  (after the access token's lifetime at most) or on the next login.
+- After `MAX_FAILED_ATTEMPTS` wrong passwords the account becomes `valid = 0`.
+- **Password recovery**: `POST /api/auth/forgot-password` (body `{email}`)
+  generates a token in `user.token_reset` valid 24 hours and sends the link;
   `POST /api/auth/reset-password` (body `{token, password, password_confirm}`)
-  lo consuma. `user.reset_password` vale `1` per un reset richiesto dall'utente e
-  `2` per il primo accesso di un utente appena creato; in entrambi i casi il link
-  porta alla stessa pagina del frontend (`/#/recupera-password/:token`).
-  `AuthController::validatePasswordStrength` e `PASSWORD_RULES` in
-  `ResetPasswordView.js`/`ProfileView.js` devono restare allineati.
+  consumes it. `user.reset_password` is `1` for a reset requested by the user and
+  `2` for the first login of a newly created user; in both cases the link
+  leads to the same frontend page (`/#/recupera-password/:token`).
+  `AuthController::validatePasswordStrength` and `PASSWORD_RULES` in
+  `ResetPasswordView.js`/`ProfileView.js` must stay aligned.
 
-### Multi-tenancy e autorizzazioni
+### Multi-tenancy and authorizations
 
-Ogni dato appartiene a una company (`company_id`) e **ogni query deve filtrare
-per `company_id`**. Le autorizzazioni hanno due livelli, entrambi in
+Every piece of data belongs to a company (`company_id`) and **every query must filter
+by `company_id`**. Authorizations have two levels, both in
 `AccessService`:
 
-1. **Permessi di azione** — `canDo($user, 'client-add')`. La mappa ruolo →
-   permessi è `$rolePermissions`. `Admin` e `SuperAdmin` hanno il jolly `*`.
-   Esistono solo permessi di scrittura/azione più `company-read` e `user-view`.
-2. **Perimetro dei dati** — `canAccessResource($user, $id, 'client')` e
-   `getAccessibleIds(...)` decidono *quali record* l'utente vede (per esempio un
-   Project Manager vede i progetti in cui è coinvolto). **La lettura dei dati è
-   governata da qui, non dai permessi.**
+1. **Action permissions** — `canDo($user, 'client-add')`. The role →
+   permissions map is `$rolePermissions`. `Admin` and `SuperAdmin` have the wildcard `*`.
+   There are only write/action permissions plus `company-read` and `user-view`.
+2. **Data scope** — `canAccessResource($user, $id, 'client')` and
+   `getAccessibleIds(...)` decide *which records* the user sees (for example a
+   Project Manager sees the projects they are involved in). **Reading data is
+   governed here, not by permissions.**
 
-Il ruolo `SuperAdmin` non vede mai i dati interni delle company: gestisce le
-company, i loro abbonamenti e le fatture SaaS (`company_id = 0`).
+The `SuperAdmin` role never sees companies' internal data: it manages
+companies, their subscriptions and SaaS invoices (`company_id = 0`).
 
-### Convenzione degli aggiornamenti con `action`
+### The `action` update convention
 
-Molte risorse hanno un solo `PUT /risorsa/{id}` che, in base al campo `action`
-del body, esegue operazioni diverse (modifica dati, cambio stato, aggiunta di
-una nota, aggiunta di un contatto…). Il controller smista con un `match`. Prima
-di aggiungere o togliere un'azione verifica in `fe/js/api/<modulo>.js` quali
-valori il frontend invia.
+Many resources have a single `PUT /resource/{id}` that, depending on the `action` field
+of the body, performs different operations (edit data, change status, add
+a note, add a contact…). The controller dispatches with a `match`. Before
+adding or removing an action, check in `fe/js/api/<module>.js` which
+values the frontend sends.
 
-### Job pianificati
+### Scheduled jobs
 
-`bin/cron-master.php` gira ogni minuto dal cron di sistema, legge la tabella
-`cron` e lancia i job il cui campo `time_esecuzione` combacia col minuto
-corrente. `CronExpression` supporta solo `*`, valori esatti, liste (`1,2,5`) e
-passi (`*/5`): **non** gli intervalli (`1-5`).
+`bin/cron-master.php` runs every minute from the system cron, reads the `cron`
+table and launches the jobs whose `time_esecuzione` field matches the current
+minute. `CronExpression` only supports `*`, exact values, lists (`1,2,5`) and
+steps (`*/5`): **not** ranges (`1-5`).
 
-Il registro `CronService::jobRegistry()` collega ogni `job_key` al codice da
-eseguire; il pannello Cron del SuperAdmin permette di abilitare/disabilitare un
-job, cambiarne l'orario e lanciarlo subito.
+The `CronService::jobRegistry()` registry links each `job_key` to the code to
+run; the SuperAdmin Cron panel lets you enable/disable a
+job, change its schedule and run it immediately.
 
-### Email e notifiche
+### Email and notifications
 
-- `MailService` invia le email transazionali con i template di
-  `resources/mail-templates`. Con SMTP non configurato salta l'invio e logga.
-- Le notifiche in-app sono righe della tabella `events` create con
-  `EventService::addEvent()`; il digest email le raggruppa per utente.
+- `MailService` sends transactional emails with the templates in
+  `resources/mail-templates`. With SMTP not configured it skips sending and logs.
+- In-app notifications are rows of the `events` table created with
+  `EventService::addEvent()`; the email digest groups them by user.
 
-## 4. Come funziona il frontend
+### Languages (i18n)
 
-- **Rotte**: tutte in `js/router.js`, con caricamento pigro (`() => import(...)`).
-  Le rotte con `meta.public: true` non richiedono login e sono mostrate a pagina
-  intera, senza sidebar (`js/app.js`).
-- **Chiamate API**: sempre tramite `js/api/*.js` → `http.js`, mai `fetch`
-  diretto dalle viste. Le uniche eccezioni sono le chiamate pubbliche in
-  `authStore.js` (login, refresh, recupero password), che non hanno un token da
-  allegare.
-- **Elenchi**: `DataTable` + `SearchInput` + `PaginationBar` + il composable
-  `usePaginatedList`.
-- **Visibilità per ruolo**: l'elenco del menu è in `js/layout/AppShell.js`
-  (campo `roles`). È solo *presentazione*: la sicurezza reale è nel backend, ma
-  le due liste vanno tenute coerenti a mano.
+- The interface language is per user (`user.lang`, `it|en`, default `it`). Each company has a profile: `it` (SDI XML +
+  PDF, VAT/PEC required, EUR only) or `en` (PDF only, EUR/USD, VAT/PEC optional); each invoice keeps the
+  language and currency it was issued with.
+- **Source texts stay in Italian.** `Geco\Support\I18n` translates outgoing messages using the catalog
+  `resources/lang/en.php`, which has two sections: `exact` (identical text → translation) and `templates` (texts with
+  `{name}` placeholders, also valid for already interpolated strings). A text with no catalog entry is returned unchanged.
+- **Response language**: `Accept-Language` header (always sent by the frontend, even before login; read by
+  `LocaleMiddleware`), otherwise `user.lang` from the JWT (`JwtMiddleware`), otherwise `it`.
+- **What gets translated**: only the values of the JSON keys `error`, `message`, `validation`, `errors`, `warnings`,
+  `ultimo_esito`, `summary` (`I18n::translatePayload`). User data (names, descriptions, notes) is never translated.
+- **Notifications**: translated at read time, not at creation. **Emails**: in the recipient's language
+  (`user.lang`), using the templates in `resources/mail-templates/en/` (the Italian ones are in the root). The **cron digest**
+  uses `I18n::using($lang, fn)` with each recipient's language.
+- **Stored values** (statuses, document types…) stay in Italian in the database: only the frontend translates them, for
+  display.
 
-## 5. Ricette
+## 4. How the frontend works
 
-### Aggiungere un endpoint
+- **Routes**: all in `js/router.js`, with lazy loading (`() => import(...)`).
+  Routes with `meta.public: true` do not require login and are shown full
+  page, without sidebar (`js/app.js`).
+- **API calls**: always through `js/api/*.js` → `http.js`, never a direct
+  `fetch` from views. The only exceptions are the public calls in
+  `authStore.js` (login, refresh, password recovery), which have no token to
+  attach.
+- **Lists**: `DataTable` + `SearchInput` + `PaginationBar` + the
+  `usePaginatedList` composable.
+- **Role-based visibility**: the menu list is in `js/layout/AppShell.js`
+  (`roles` field). It is only *presentation*: real security is in the backend, but
+  the two lists must be kept consistent by hand.
 
-1. Scrivi il metodo nel service (`src/Services/…`) e, se serve, il controller.
-2. Registra la rotta in `config/routes.php` (nel gruppo protetto se richiede
+## 5. Recipes
+
+### Adding an endpoint
+
+1. Write the method in the service (`src/Services/…`) and, if needed, the controller.
+2. Register the route in `config/routes.php` (in the protected group if it requires
    login).
-3. Nel controller: `canDo()` per i permessi di azione e `canAccessResource()`
-   per il singolo record.
-4. Aggiungi il metodo al client `js/api/<modulo>.js` **e usalo**: un endpoint
-   senza chiamante è codice morto.
+3. In the controller: `canDo()` for action permissions and `canAccessResource()`
+   for the individual record.
+4. Add the method to the `js/api/<module>.js` client **and use it**: an endpoint
+   with no caller is dead code.
 
-### Aggiungere una pagina
+### Adding a page
 
-Crea la vista in `js/views/<modulo>/`, aggiungi la rotta in `router.js` e, se
-serve, la voce di menu in `AppShell.js` (con `roles`).
+Create the view in `js/views/<module>/`, add the route in `router.js` and, if
+needed, the menu entry in `AppShell.js` (with `roles`).
 
-### Aggiungere un permesso o un ruolo
+### Adding a permission or a role
 
-Aggiungi il nome in `$rolePermissions` (`AccessService`) e **controllalo davvero**
-con `canDo()` da qualche parte: un permesso assegnato e mai controllato non fa
-nulla. Aggiorna anche `USER_ROLES` in `js/api/users.js` e le liste `roles` di
-`AppShell.js` e `js/utils/roles.js`.
+Add the name to `$rolePermissions` (`AccessService`) and **actually check it**
+with `canDo()` somewhere: a permission that is assigned and never checked does
+nothing. Also update `USER_ROLES` in `js/api/users.js` and the `roles` lists of
+`AppShell.js` and `js/utils/roles.js`.
 
-### Modificare lo schema del database
+### Changing the database schema
 
-Non esistono migrazioni. Per ogni modifica:
+There are no migrations. For every change:
 
-1. Scrivi un piccolo script SQL in `sql/` (es. `upgrade-AAAA_MM-descrizione.sql`)
-   da eseguire sui database esistenti, **idempotente** dove possibile
+1. Write a small SQL script in `sql/` (e.g. `upgrade-YYYY_MM-description.sql`)
+   to run on existing databases, **idempotent** where possible
    (`IF NOT EXISTS`, `INSERT IGNORE`).
-2. Riporta la stessa modifica in `sql/00-fresh-install.sql`, così le nuove
-   installazioni partono già aggiornate.
-3. Cita lo script in `INSTALL.md` (sezione «Aggiornare un'installazione
-   esistente»).
+2. Apply the same change to `sql/00-fresh-install.sql`, so new
+   installations start already up to date.
+3. Mention the script in `INSTALL.md` (section «Upgrading an existing
+   installation»).
 
-### Aggiungere un job cron
+### Adding a cron job
 
-1. Scrivi la logica in un service.
-2. Aggiungi una voce in `CronService::jobRegistry()` e il testo del riepilogo
-   nel `match` degli esiti.
-3. Registra il job in tabella: `INSERT` in `00-fresh-install.sql` **e** nello
-   script di upgrade.
-4. Aggiorna la tabella dei job in `INSTALL.md`.
+1. Write the logic in a service.
+2. Add an entry to `CronService::jobRegistry()` and the summary text
+   in the outcome `match`.
+3. Register the job in the table: `INSERT` in `00-fresh-install.sql` **and** in the
+   upgrade script.
+4. Update the jobs table in `INSTALL.md`.
 
-### Aggiungere un'email
+### Adding an email
 
-Aggiungi il template in `resources/mail-templates`, un metodo in `MailService`
-(usa `render()` e `dispatch()`) e chiamalo dal service interessato senza far
-fallire l'operazione principale se l'invio non riesce.
+Add the template in `resources/mail-templates` (and the English version in
+`resources/mail-templates/en/`), a method in `MailService` (use `render()` and
+`dispatch()`) and call it from the relevant service without making the
+main operation fail if sending fails.
 
-## 6. Convenzioni
+### Adding a translated message
 
-- Commenti in italiano. Spiegano **perché**, non cosa fa la riga. Non citare
-  vecchie versioni dell'app o file che non esistono più.
-- Niente codice commentato e niente `TODO` lasciati nel codice: apri un task
-  (per esempio nel TaskBoard) e togli il commento.
-- PHP: `declare(strict_types=1)`, indentazione a 4 spazi, niente tab.
-- Ogni endpoint, metodo di service, permesso e tabella deve avere un chiamante.
+Write the text **in Italian** in the code, then add it to `resources/lang/en.php`: in `exact` if it is fixed, in
+`templates` if it contains variable values (`{name}` placeholders). In the code use `I18n::t('Text {n}', ['n' => $n])`
+when the text does not go through an already translated JSON key (see above). Check with `php tests/i18n/test_i18n.php`.
 
-### Cercare codice morto
+### Adding a language
 
-Prima di ogni rilascio conviene ripetere questi controlli:
+1. Create `resources/lang/<xx>.php` with the same structure as `en.php`.
+2. Add `<xx>` to `I18n::SUPPORTED` (`src/Support/I18n.php`).
+3. Create `resources/mail-templates/<xx>/` with the translated templates.
+4. Add the language file in the frontend (`js/i18n/locales/<xx>.js`) and register it.
+5. Extend `tests/i18n/test_i18n.php` and the end-to-end checks in `tests/security`.
+
+## 6. Conventions
+
+- Comments in Italian. They explain **why**, not what the line does. Do not mention
+  old versions of the app or files that no longer exist.
+- No commented-out code and no `TODO` left in the code: open a task
+  (for example in the TaskBoard) and remove the comment.
+- PHP: `declare(strict_types=1)`, 4-space indentation, no tabs.
+- Every endpoint, service method, permission and table must have a caller.
+
+### Looking for dead code
+
+Before each release it is worth repeating these checks:
 
 ```
-# metodi PHP definiti ma mai richiamati (ricerca per nome)
-grep -rn "function nomeMetodo" src && grep -rn "nomeMetodo" src config bin
+# PHP methods defined but never called (search by name)
+grep -rn "function methodName" src && grep -rn "methodName" src config bin
 
-# rotte senza chiamante nel frontend: confronta config/routes.php
-# con le chiamate http.* in fe/js/api/
+# routes with no caller in the frontend: compare config/routes.php
+# with the http.* calls in fe/js/api/
 
-# file JS non importati da nessuno
-grep -rn "nomeFile" fe/js fe/index.html
+# JS files imported by nobody
+grep -rn "fileName" fe/js fe/index.html
 
-# controllo sintassi
+# syntax check
 for f in $(find src config bin public -name '*.php'); do php -l "$f"; done
 for f in $(find js -name '*.js'); do node --check "$f"; done
 ```
 
-## 7. Punti deboli noti e migliorie consigliate
+## 7. Known weak points and recommended improvements
 
-| Tema | Situazione | Suggerimento |
-|------|-----------|--------------|
-| Test automatici | `composer.json` prevede PHPUnit ma la cartella `tests/` non esiste | Partire da `AccessService`, `CronExpression`, `AuthService` |
-| Dipendenza inutilizzata | `respect/validation` è in `composer.json` ma non è usata | `composer remove respect/validation` |
-| Frontend da CDN | Vue e Vue Router arrivano da `unpkg.com` con versione flottante (`vue@3`) e Tailwind dal CDN di sviluppo | Bloccare le versioni (es. `vue@3.5.x`) o copiare i file in locale; per Tailwind valutare una build |
-| Schema senza migrazioni | Vedi sezione 5 | Introdurre un runner di migrazioni quando le modifiche diventano frequenti |
-| Permessi nel JWT | Ruolo e company sono nel token | Accettabile con token da 8 ore; ridurre la durata se serve revoca più rapida |
-| Cron | Niente intervalli (`1-5`) | Estendere `CronExpression` se servono |
-| Ruoli duplicati | Le liste ruolo/menu sono in `AccessService`, `AppShell.js` e `roles.js` | Esporre i permessi dell'utente dall'API e usarli nel frontend |
+| Topic | Situation | Suggestion |
+|-------|-----------|------------|
+| Automated tests | End-to-end security tests (`tests/security`) and translator tests (`tests/i18n`) exist; PHPUnit unit tests are missing | Start from `AccessService`, `CronExpression`, `AuthService` |
+| Unused dependency | `respect/validation` is in `composer.json` but not used | `composer remove respect/validation` |
+| Frontend from CDN | Vue and Vue Router come from `unpkg.com` with a floating version (`vue@3`) and Tailwind from the development CDN | Pin versions (e.g. `vue@3.5.x`) or copy the files locally; consider a build for Tailwind |
+| Schema without migrations | See section 5 | Introduce a migration runner when changes become frequent |
+| Permissions in the JWT | Role and company are in the token | Acceptable with 8-hour tokens; shorten the lifetime if faster revocation is needed |
+| Cron | No ranges (`1-5`) | Extend `CronExpression` if needed |
+| Duplicated roles | Role/menu lists are in `AccessService`, `AppShell.js` and `roles.js` | Expose the user's permissions from the API and use them in the frontend |
 
-## 8. Sicurezza: cose da non dimenticare
+## 8. Security: things not to forget
 
-- `.env` non va mai in un archivio o in git; contiene `JWT_SECRET` e le
-  credenziali. Se è finito in un archivio condiviso, cambia il secret e le
-  password.
-- Non lasciare sul server file di prova o di diagnostica dentro `public/`: sono
-  raggiungibili da chiunque.
-- `bin/seed-fake-data.php` è distruttivo: non deve esistere in produzione.
-- Le query passano da MeekroDB con segnaposto (`%s`, `%i`, `%ls`): non
-  concatenare mai input dell'utente dentro una stringa SQL.
+- `.env` must never go into an archive or git; it contains `JWT_SECRET` and the
+  credentials. If it ended up in a shared archive, change the secret and the
+  passwords.
+- Do not leave test or diagnostic files inside `public/` on the server: they are
+  reachable by anyone.
+- `bin/seed-fake-data.php` is destructive: it must not exist in production.
+- Queries go through MeekroDB with placeholders (`%s`, `%i`, `%ls`): never
+  concatenate user input into an SQL string.

@@ -1,102 +1,111 @@
+🇬🇧 English · [🇮🇹 Italiano](README.it.md)
+
 # GECO — Backend
 
-API REST di GECO, gestionale multi-company per progetti, task, issue, timesheet,
-clienti, preventivi, fatture (con XML FatturaPA e PDF), dipendenti e
-pianificazione risorse.
+REST API of GECO, a multi-company ERP for projects, tasks, issues, timesheets,
+clients, quotations, invoices (with FatturaPA XML and PDF), employees and
+resource planning.
 
 **Stack:** PHP 8.2+ · Slim 4 · PHP-DI · MeekroDB (MariaDB/MySQL) · JWT (HS256) · Monolog.
-Il frontend è nel repository [geco-frontend](https://github.com/superkekko/geco-frontend).
+The frontend lives in the [geco-frontend](https://github.com/superkekko/geco-frontend) repository.
 
-## Avvio rapido
+## Quick start
 
 ```bash
 composer install --no-dev --optimize-autoloader
-cp .env.example .env            # poi compila i valori (vedi sotto)
+cp .env.example .env            # then fill in the values (see below)
 mysql -u root -p geco < sql/00-fresh-install.sql
 php bin/seed-first-superadmin.php
 ```
 
-Il document root del web server deve essere la cartella **`public/`**: tutto il
-resto (`.env`, `vendor/`, `var/`, `data/`) non deve mai essere raggiungibile dal web.
+The web server's document root must be the **`public/`** folder: everything else
+(`.env`, `vendor/`, `var/`, `data/`) must never be reachable from the web.
 
-Per provarlo in locale: `php -S localhost:8080 -t public public/index.php`.
+To try it locally: `php -S localhost:8080 -t public public/index.php`.
 
-## Configurazione (`.env`)
+## Configuration (`.env`)
 
-| Variabile | Note |
-|-----------|------|
-| `APP_ENV` | `development` o `production`. In produzione gli errori non sono mostrati e il container DI è compilato |
-| `APP_URL` | URL pubblico **del frontend** (https, senza slash finale): serve ai link nelle email |
-| `DB_HOST` `DB_PORT` `DB_NAME` `DB_USER` `DB_PASSWORD` | Connessione al database |
-| `JWT_SECRET` | Almeno 32 caratteri casuali (`openssl rand -hex 32`); in produzione l'app non parte con un valore debole |
-| `JWT_EXPIRY_HOURS` `JWT_REFRESH_DAYS` | Durata access e refresh token |
-| `CORS_ORIGINS` | Origini del frontend ammesse, separate da virgola |
-| `MAX_FAILED_ATTEMPTS` / `LOCKOUT_MINUTES` | Password errate consecutive prima del blocco temporaneo dell'account (default 5 / 15 minuti) |
-| `RATE_LIMIT_LOGIN_PER_IP` / `RATE_LIMIT_WINDOW_MINUTES` | Login falliti massimi per IP nella finestra (default 20 / 15 minuti) |
-| `AUDIT_RETENTION_DAYS` | Giorni di conservazione del registro azioni `audit_log` (default 365) |
-| `CLIENT_IP_HEADER` | Solo dietro proxy fidato (es. `CF-Connecting-IP`); vuoto = IP della connessione |
-| `UPLOAD_PATH` `MAX_UPLOAD_MB` | Cartella e dimensione massima degli allegati |
-| `MAIL_*` | SMTP per primo accesso, reset password e notifiche |
-| `SAAS_PROVIDER_*` | Dati fiscali del gestore, per le fatture di abbonamento |
+| Variable | Notes |
+|----------|-------|
+| `APP_ENV` | `development` or `production`. In production errors are not displayed and the DI container is compiled |
+| `APP_URL` | Public URL **of the frontend** (https, no trailing slash): used for the links in emails |
+| `DB_HOST` `DB_PORT` `DB_NAME` `DB_USER` `DB_PASSWORD` | Database connection |
+| `JWT_SECRET` | At least 32 random characters (`openssl rand -hex 32`); in production the app refuses to start with a weak value |
+| `JWT_EXPIRY_HOURS` `JWT_REFRESH_DAYS` | Lifetime of access and refresh tokens |
+| `CORS_ORIGINS` | Allowed frontend origins, comma-separated |
+| `MAX_FAILED_ATTEMPTS` / `LOCKOUT_MINUTES` | Consecutive wrong passwords before the account is temporarily locked (default 5 / 15 minutes) |
+| `RATE_LIMIT_LOGIN_PER_IP` / `RATE_LIMIT_WINDOW_MINUTES` | Maximum failed logins per IP within the window (default 20 / 15 minutes) |
+| `AUDIT_RETENTION_DAYS` | Days to keep the `audit_log` action log (default 365) |
+| `CLIENT_IP_HEADER` | Only behind a trusted proxy (e.g. `CF-Connecting-IP`); empty = connection IP |
+| `UPLOAD_PATH` `MAX_UPLOAD_MB` | Folder and maximum size of attachments |
+| `MAIL_*` | SMTP for first login, password reset and notifications |
+| `SAAS_PROVIDER_*` | Tax data of the platform operator, for subscription invoices |
 
-Il file `.env` contiene segreti: non va mai committato né incluso nei pacchetti.
+The `.env` file contains secrets: it must never be committed or included in packages.
 
-## Job pianificati
+## Scheduled jobs
 
-Una sola voce nel cron di sistema; i singoli job si gestiscono dal pannello SuperAdmin «Cron»:
-
-```
-* * * * * php /percorso/a/geco-backend/bin/cron-master.php
-```
-
-## Struttura
+A single entry in the system cron; individual jobs are managed from the SuperAdmin «Cron» panel:
 
 ```
-public/     index.php e .htaccess (unica cartella esposta)
-config/     dependencies.php (DI e settings), middleware.php, routes.php
+* * * * * php /path/to/geco-backend/bin/cron-master.php
+```
+
+## Structure
+
+```
+public/     index.php and .htaccess (the only exposed folder)
+config/     dependencies.php (DI and settings), middleware.php, routes.php
 src/        Controllers, Services, Middleware
 bin/        cron-master, seed-first-superadmin, send-notifications, ...
-sql/        schema di installazione pulita
-resources/  template delle email
-vendor-extra/  dompdf, fatturapa, fakerphp (librerie non gestite da Composer)
+sql/        clean install schema
+resources/  email templates (it + en/) and translation catalog (lang/en.php)
+vendor-extra/  dompdf, fatturapa, fakerphp (libraries not managed by Composer)
 ```
 
-## Test
+## Tests
 
-I test di sicurezza (isolamento tra company, privilegi, sessioni, reset password, upload) sono
-end-to-end: avviano il backend su un database **di prova** e lo interrogano via HTTP.
+The security tests (isolation between companies, privileges, sessions, password reset, uploads) are
+end-to-end: they start the backend on a **test** database and query it over HTTP.
 
 ```bash
-# .env con APP_ENV=development e DB di prova con lo schema già caricato
+# .env with APP_ENV=development and a test DB with the schema already loaded
 GECO_TEST_DB_OK=1 MYSQL_CMD="mysql -uroot -p… geco" tests/security/run.sh
 ```
 
-Attenzione: lo script cancella e rigenera i dati del DB configurato. Gli stessi test girano
-su GitHub Actions (`.github/workflows/ci.yml`) insieme a lint PHP e `composer audit`.
+Warning: the script deletes and regenerates the data of the configured DB. The same tests run
+on GitHub Actions (`.github/workflows/ci.yml`) together with PHP lint and `composer audit`.
 
-## Documentazione
+## Documentation
 
-- [`GO-LIVE.md`](GO-LIVE.md) — checklist da spuntare prima di aprire l'app agli utenti reali, più il registro delle azioni sensibili
-- [`INSTALL.md`](INSTALL.md) — installazione completa, produzione, aggiornamenti, problemi frequenti
-- [`DEVELOPMENT.md`](DEVELOPMENT.md) — architettura, autorizzazioni, ricette per aggiungere endpoint, permessi, job
-- [`SECURITY-AUDIT.md`](SECURITY-AUDIT.md) — esito dell'audit di sicurezza e checklist pre-produzione
-- [`SEED-DATA.md`](SEED-DATA.md) — dati di prova (solo sviluppo)
+- [`GO-LIVE.md`](GO-LIVE.md) — checklist to tick off before opening the app to real users, plus the log of sensitive actions
+- [`INSTALL.md`](INSTALL.md) — full installation, production, upgrades, common problems
+- [`DEVELOPMENT.md`](DEVELOPMENT.md) — architecture, authorizations, recipes for adding endpoints, permissions, jobs
+- [`SECURITY-AUDIT.md`](SECURITY-AUDIT.md) — security audit outcome and pre-production checklist
+- [`SEED-DATA.md`](SEED-DATA.md) — sample data (development only)
 
-## Sicurezza
+## Security
 
-Ogni query filtra per `company_id` e ogni risorsa passa da `AccessService`.
-Prima di andare in produzione segui la checklist in `SECURITY-AUDIT.md`
-(rotazione dei segreti, `APP_ENV=production`, HTTPS, permessi dei file).
+Every query filters by `company_id` and every resource goes through `AccessService`.
+Before going to production follow the checklist in `SECURITY-AUDIT.md`
+(secret rotation, `APP_ENV=production`, HTTPS, file permissions).
 
-## Lingua e profilo della company
+## Language and company profile
 
-Ogni company ha una `lingua` (`it` o `en`) e una `valuta` (`EUR` o `USD`), impostabili da Admin o SuperAdmin:
+Each company has a `lingua` (language, `it` or `en`) and a `valuta` (currency, `EUR` or `USD`), which can be set by an Admin or SuperAdmin:
 
-- `it`: fatturazione elettronica (XML SDI + PDF), P.IVA e PEC obbligatorie, solo EUR.
-- `en`: solo PDF in inglese, valuta EUR o USD, nessun XML SDI (l'endpoint risponde 400), P.IVA/PEC facoltative.
+- `it`: electronic invoicing (SDI XML + PDF), VAT number and PEC required, EUR only.
+- `en`: PDF only, in English, EUR or USD currency, no SDI XML (the endpoint answers 400), VAT number/PEC optional.
 
-Ogni fattura registra la lingua e la valuta con cui è stata emessa (`invoice.lingua`, `invoice.valuta`):
-se la company cambia profilo, le fatture già emesse restano com'erano (PDF e disponibilità dell'XML SDI compresi).
+Each invoice records the language and currency it was issued with (`invoice.lingua`, `invoice.valuta`):
+if the company changes profile, invoices already issued stay as they were (PDF and SDI XML availability included).
 
-La lingua dell'interfaccia è invece per utente (`user.lang`). Le company esistenti restano `it`
-(eseguire `sql/upgrade-2026_12-i18n.sql`).
+The interface language, instead, is per user (`user.lang`, `it` or `en`, default `it`). Existing companies stay `it`
+(run `sql/upgrade-2026_12-i18n.sql`).
+
+### Translation of backend messages
+
+Texts in the code stay in Italian; `Geco\Support\I18n` translates the outgoing ones (errors, messages, notifications, emails)
+using the `resources/lang/en.php` catalog. The response language is the `Accept-Language` header (sent by the frontend),
+otherwise `user.lang` from the JWT, otherwise `it`. User-entered data is never translated. Details and recipes
+in [`DEVELOPMENT.md`](DEVELOPMENT.md); test: `php tests/i18n/test_i18n.php` (no database needed).
