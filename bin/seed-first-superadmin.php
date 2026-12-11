@@ -30,12 +30,7 @@ use Geco\Services\MailService;
 
 require __DIR__ . '/../vendor/autoload.php';
 
-$dotenv = __DIR__ . '/../.env';
-if (file_exists($dotenv)) {
-    foreach (parse_ini_file($dotenv) as $key => $value) {
-        $_ENV[$key] = $value;
-    }
-}
+\Geco\Support\Env::load(__DIR__ . '/../.env');
 
 [, $usrId, $name, $email] = $argv + [null, null, null, null];
 

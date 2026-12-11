@@ -43,7 +43,7 @@ class ClientController extends BaseController
             return $this->forbidden($response);
         }
         $body   = $request->getParsedBody() ?? [];
-        $errors = $this->clientService->validate($body);
+        $errors = $this->clientService->validate($body, false, (int) $user['company_id']);
         if (!empty($errors)) {
             return $this->badRequest($response, 'Dati non validi', $errors);
         }
@@ -108,7 +108,7 @@ class ClientController extends BaseController
         if (!$this->accessService->canDo($user, 'client-edit')) {
             return $this->forbidden($response);
         }
-        $errors = $this->clientService->validate($body, isUpdate: true);
+        $errors = $this->clientService->validate($body, true, (int) $user['company_id']);
         if (!empty($errors)) {
             return $this->badRequest($response, 'Dati non validi', $errors);
         }

@@ -18,6 +18,12 @@ php bin/seed-fake-data.php --size=demo --yes
   generated in each table (users, clients, projects, tasks...).
 - `--yes` — mandatory. Without it, the script just stops, without
   deleting anything: it is the safety net against launching it by mistake.
+- `--lang` — `it` (default) or `en`. With `en` the demo company gets the English
+  profile (USD, PDF only, no VAT number/PEC), names and addresses come from
+  the US Faker locale, free texts (proposals, invoice lines) are in English and the
+  users' interface language is English. Statuses and types (`Aperto`, `Da fare`...)
+  stay the Italian values stored in the DB: the interface translates them on display.
+  Example: `php bin/seed-fake-data.php --size=demo --lang=en --yes`
 
 If you launch it with no additional arguments, or with an invalid size, it prints
 the list of allowed options and stops.

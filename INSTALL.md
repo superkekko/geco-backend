@@ -94,6 +94,12 @@ via the web.
 Note: `DB_ROOT_PASSWORD` in `.env.example` is only for a possible Docker
 environment and is not read by the application.
 
+**`.env` format.** One `KEY=value` per line; passwords and secrets may contain any
+character (`=`, `|`, `!`, `$`, `#`...). A comment starts with a space followed by `#`
+(`DB_HOST=localhost  # note`). If a value contains ` #` (space + hash) or starts with
+a quote, wrap it in quotes: `MAIL_PASSWORD="my # pass"` (inside double quotes `\"` and
+`\\` are escapes; single quotes are literal). Values are always read as text.
+
 ## 4. First SuperAdmin
 
 The first user cannot be created from the interface: it is seeded from the

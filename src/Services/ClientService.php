@@ -123,12 +123,12 @@ class ClientService
     {
         $this->db->insert('client', [
             'intestazione' => trim($data['intestazione']),
-            'piva'         => trim($data['piva']),
+            'piva'         => trim($data['piva'] ?? ''),
             'cf'           => $this->nullableStr($data['cf']          ?? null),
             'sede'         => trim($data['sede']),
             'telefono'     => $this->nullableStr($data['telefono']    ?? null),
             'mail'         => $this->nullableStr($data['mail']        ?? null),
-            'pec'          => trim($data['pec']),
+            'pec'          => trim($data['pec'] ?? ''),
             'dettagli'     => $this->nullableStr($data['dettagli']    ?? null),
             'status'       => $data['status']    ?? 'attivo',
             'assegnatario' => $this->nullableStr($data['assegnatario'] ?? null),
@@ -285,19 +285,25 @@ class ClientService
     // ---------------------------------------------------------------
     // Validazione
     // ---------------------------------------------------------------
-    public function validate(array $data, bool $isUpdate = false): array
+    public function validate(array $data, bool $isUpdate = false, ?int $companyId = null): array
     {
         $errors = [];
+
+        // P.IVA e PEC del cliente servono alla fatturazione elettronica SDI: obbligatorie
+        // solo se la company che lo crea fattura in italiano (profilo 'it').
+        $lingua = $companyId
+            ? ($this->db->queryFirstField('SELECT lingua FROM company WHERE id = %i', $companyId) ?: 'it')
+            : 'it';
 
         if (!$isUpdate && empty($data['intestazione'])) {
             $errors[] = 'Il nome/intestazione è obbligatorio';
         }
 
-        if (!$isUpdate && empty($data['piva'])) {
+        if (!$isUpdate && $lingua === 'it' && empty($data['piva'])) {
             $errors[] = 'La P.IVA è obbligatoria';
         }
 
-        if (!$isUpdate && empty($data['pec'])) {
+        if (!$isUpdate && $lingua === 'it' && empty($data['pec'])) {
             $errors[] = 'La PEC è obbligatoria';
         }
 
