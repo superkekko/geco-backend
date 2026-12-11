@@ -452,7 +452,7 @@ class DashboardService
                     'data'   => array_values($byStatus),
                 ],
                 'browsers' => [
-                    'labels' => array_column($browserRows, 'browser'),
+                    'labels' => array_map([\Geco\Support\I18n::class, 'translate'], array_column($browserRows, 'browser')),
                     'data'   => array_map('intval', array_column($browserRows, 'n')),
                 ],
                 'countries' => [

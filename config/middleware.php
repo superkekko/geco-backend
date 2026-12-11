@@ -9,6 +9,9 @@ use Psr\Log\LoggerInterface;
 
 return function (App $app): void {
 
+    // Lingua della risposta (Accept-Language): dopo il parsing, prima di tutto il resto
+    $app->addMiddleware(new \Geco\Middleware\LocaleMiddleware());
+
     // Parsing body JSON per tutte le richieste
     $app->addMiddleware(new JsonBodyParserMiddleware());
 

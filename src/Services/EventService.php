@@ -107,7 +107,7 @@ class EventService
 
         foreach ($usrIds as $usrId) {
             $user = $this->db->queryFirstRow(
-                'SELECT usr_id, name, email, notification_mail, valid FROM user WHERE usr_id = %s',
+                'SELECT usr_id, name, email, notification_mail, valid, lang FROM user WHERE usr_id = %s',
                 $usrId
             );
 
@@ -116,12 +116,14 @@ class EventService
                 continue;
             }
 
-            $pending = $this->pendingForUser($usrId);
+            // Testi delle notifiche e oggetto dell'email nella lingua del destinatario
+            [$pending, $ok] = \Geco\Support\I18n::using($user['lang'] ?? null, function () use ($usrId, $user, $mailService) {
+                $pending = $this->pendingForUser($usrId);
+                return [$pending, empty($pending) ? null : $mailService->sendNotificationDigest($user['email'], $user['name'], $pending)];
+            });
             if (empty($pending)) {
                 continue;
             }
-
-            $ok = $mailService->sendNotificationDigest($user['email'], $user['name'], $pending);
 
             if ($ok) {
                 $this->markSent(array_column($pending, 'id'));
@@ -343,25 +345,25 @@ class EventService
         $codePart = $code ? "{$code} — " : '';
 
         return match (true) {
-            $type === 'task_add'        => "Nuovo task: {$codePart}{$name}",
-            $type === 'task_stato'      => "Task aggiornato: {$codePart}{$name}",
-            $type === 'task_note'       => "Nuova nota su task: {$codePart}{$name}",
-            $type === 'issue_add'       => "Nuova issue: {$codePart}{$name}",
-            $type === 'issue_stato'     => "Issue aggiornata: {$codePart}{$name}",
-            $type === 'issue_note'      => "Nuova nota su issue: {$codePart}{$name}",
-            $type === 'quotation_stato' => "Preventivo aggiornato: {$codePart}{$name}",
-            $type === 'client_add'      => "Nuovo cliente: {$name}",
-            $type === 'client_stato'    => "Cliente aggiornato: {$name}",
-            $type === 'client_note'     => "Nuova nota su cliente: {$name}",
-            $type === 'invoice_add'     => "Nuova fattura: {$codePart}{$name}",
-            $type === 'invoice_stato'   => "Fattura aggiornata: {$codePart}{$name}",
-            $type === 'employee_add'    => "Nuovo dipendente: {$name}",
-            $type === 'employee_stato'  => "Dipendente aggiornato: {$name}",
-            $type === 'employee_note'   => "Nuova nota su dipendente: {$name}",
-            $type === 'project_add'     => "Nuovo progetto: {$codePart}{$name}",
-            $type === 'project_stato'   => "Progetto aggiornato: {$codePart}{$name}",
-            $type === 'schedule_add'    => "Nuova pianificazione per {$name}",
-            $type === 'timesheet_stato' => "Timesheet {$name}",
+            $type === 'task_add'        => \Geco\Support\I18n::t('Nuovo task:') . " {$codePart}{$name}",
+            $type === 'task_stato'      => \Geco\Support\I18n::t('Task aggiornato:') . " {$codePart}{$name}",
+            $type === 'task_note'       => \Geco\Support\I18n::t('Nuova nota su task:') . " {$codePart}{$name}",
+            $type === 'issue_add'       => \Geco\Support\I18n::t('Nuova issue:') . " {$codePart}{$name}",
+            $type === 'issue_stato'     => \Geco\Support\I18n::t('Issue aggiornata:') . " {$codePart}{$name}",
+            $type === 'issue_note'      => \Geco\Support\I18n::t('Nuova nota su issue:') . " {$codePart}{$name}",
+            $type === 'quotation_stato' => \Geco\Support\I18n::t('Preventivo aggiornato:') . " {$codePart}{$name}",
+            $type === 'client_add'      => \Geco\Support\I18n::t('Nuovo cliente:') . " {$name}",
+            $type === 'client_stato'    => \Geco\Support\I18n::t('Cliente aggiornato:') . " {$name}",
+            $type === 'client_note'     => \Geco\Support\I18n::t('Nuova nota su cliente:') . " {$name}",
+            $type === 'invoice_add'     => \Geco\Support\I18n::t('Nuova fattura:') . " {$codePart}{$name}",
+            $type === 'invoice_stato'   => \Geco\Support\I18n::t('Fattura aggiornata:') . " {$codePart}{$name}",
+            $type === 'employee_add'    => \Geco\Support\I18n::t('Nuovo dipendente:') . " {$name}",
+            $type === 'employee_stato'  => \Geco\Support\I18n::t('Dipendente aggiornato:') . " {$name}",
+            $type === 'employee_note'   => \Geco\Support\I18n::t('Nuova nota su dipendente:') . " {$name}",
+            $type === 'project_add'     => \Geco\Support\I18n::t('Nuovo progetto:') . " {$codePart}{$name}",
+            $type === 'project_stato'   => \Geco\Support\I18n::t('Progetto aggiornato:') . " {$codePart}{$name}",
+            $type === 'schedule_add'    => \Geco\Support\I18n::t('Nuova pianificazione per') . " {$name}",
+            $type === 'timesheet_stato' => \Geco\Support\I18n::t('Timesheet') . " {$name}",
             default                     => "{$codePart}{$name}",
         };
     }
@@ -371,7 +373,7 @@ class EventService
         if (!empty($note)) {
             return $note;
         }
-        return match (true) {
+        return \Geco\Support\I18n::t(match (true) {
             str_starts_with($type, 'task')       => 'C\'è un aggiornamento sul task.',
             str_starts_with($type, 'issue')      => 'C\'è un aggiornamento sulla issue.',
             str_starts_with($type, 'quotation')  => 'Lo stato del preventivo è cambiato.',
@@ -382,6 +384,6 @@ class EventService
             str_starts_with($type, 'schedule')   => 'È stata aggiunta una nuova pianificazione che ti riguarda.',
             $type === 'timesheet_stato'          => 'Un timesheet richiede la tua attenzione.',
             default                              => 'C\'è un aggiornamento.',
-        };
+        });
     }
 }

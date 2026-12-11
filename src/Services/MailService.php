@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Geco\Services;
 
 use Geco\Mail\SmtpMailer;
+use Geco\Support\I18n;
 use MeekroDB;
 use Psr\Log\LoggerInterface;
 
@@ -96,13 +97,15 @@ class MailService
     {
         $actionUrl = "{$this->appUrl}/#/recupera-password/{$resetToken}";
 
-        $content = $this->render('signup.html', [
-            'username'   => $userName,
-            'user_id'    => $usrId,
-            'action_url' => $actionUrl,
-        ]);
-
-        return $this->dispatch([$toEmail], 'GECO — Imposta la tua password', $content);
+        // L'email è nella lingua del destinatario (user.lang), non di chi la fa partire
+        return I18n::using($this->langFor($toEmail), function () use ($toEmail, $userName, $usrId, $actionUrl) {
+            $content = $this->render('signup.html', [
+                'username'   => $userName,
+                'user_id'    => $usrId,
+                'action_url' => $actionUrl,
+            ]);
+            return $this->dispatch([$toEmail], I18n::t('GECO — Imposta la tua password'), $content);
+        });
     }
 
     /**
@@ -112,12 +115,13 @@ class MailService
     {
         $actionUrl = "{$this->appUrl}/#/recupera-password/{$resetToken}";
 
-        $content = $this->render('password-reset.html', [
-            'username'   => $userName,
-            'action_url' => $actionUrl,
-        ]);
-
-        return $this->dispatch([$toEmail], 'GECO — Reimposta la tua password', $content);
+        return I18n::using($this->langFor($toEmail), function () use ($toEmail, $userName, $actionUrl) {
+            $content = $this->render('password-reset.html', [
+                'username'   => $userName,
+                'action_url' => $actionUrl,
+            ]);
+            return $this->dispatch([$toEmail], I18n::t('GECO — Reimposta la tua password'), $content);
+        });
     }
 
     /**
@@ -144,11 +148,28 @@ class MailService
         ]);
 
         $count = count($events);
+        // La lingua è quella impostata dal chiamante (EventService::sendPendingDigests usa I18n::using)
         $subject = $count === 1
-            ? 'GECO — 1 nuovo aggiornamento'
-            : "GECO — {$count} nuovi aggiornamenti";
+            ? I18n::t('GECO — 1 nuovo aggiornamento')
+            : I18n::t('GECO — {count} nuovi aggiornamenti', ['count' => $count]);
 
         return $this->dispatch([$toEmail], $subject, $content);
+    }
+
+    /** Lingua del destinatario (user.lang); se non determinabile, quella della richiesta corrente. */
+    private function langFor(string $email): string
+    {
+        if ($this->db !== null) {
+            try {
+                $lang = $this->db->queryFirstField('SELECT lang FROM user WHERE email = %s LIMIT 1', $email);
+                if ($lang) {
+                    return I18n::normalize($lang);
+                }
+            } catch (\Throwable) {
+                // colonna/tabella non disponibile: ripiega sulla lingua corrente
+            }
+        }
+        return I18n::locale();
     }
 
     private function renderItem(array $event): string
@@ -172,8 +193,11 @@ class MailService
     private function render(string $templateFile, array $placeholders): string
     {
         $baseDir = __DIR__ . '/../../resources/mail-templates';
-        $layout = file_get_contents("{$baseDir}/layout.html");
-        $content = file_get_contents("{$baseDir}/{$templateFile}");
+        // Template localizzati in resources/mail-templates/<lingua>/ (it = cartella principale)
+        $locale = I18n::locale();
+        $dir = ($locale !== I18n::DEFAULT && is_dir("{$baseDir}/{$locale}")) ? "{$baseDir}/{$locale}" : $baseDir;
+        $layout = file_get_contents("{$dir}/layout.html");
+        $content = file_get_contents("{$dir}/{$templateFile}");
 
         foreach ($placeholders as $key => $value) {
             $content = str_replace('{{' . $key . '}}', $value, $content);
