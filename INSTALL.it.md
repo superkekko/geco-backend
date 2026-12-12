@@ -166,7 +166,7 @@ Dopo il primo giro verifica dal pannello Cron (`/#/cron`, da SuperAdmin) che i
   `en` (solo PDF, EUR o USD, P.IVA/PEC facoltative). Lo imposta un Admin o il SuperAdmin; le fatture già emesse
   mantengono lingua e valuta con cui sono state create.
 - Le email sono nella lingua del destinatario: i template inglesi sono in `resources/mail-templates/en/`, quelli
-  italiani nella radice della cartella. Su un'installazione esistente esegui `sql/upgrade-2026_12-i18n.sql` (vedi punto 10).
+  italiani nella radice della cartella.
 
 ## 8. Recupero password
 
@@ -211,12 +211,9 @@ Questa è la versione breve; la checklist completa di go-live è in `GO-LIVE.it.
 1. Backup di database e cartella `data/upload`.
 2. Sostituisci i file del backend (senza toccare `.env`, `data/`, `var/`) e
    lancia `composer install --no-dev --optimize-autoloader`.
-3. Applica le eventuali modifiche allo schema. Per portare un database
-   esistente all'ultima pulizia (rimozione tabelle legacy e registrazione dei
-   job cron mancanti) esegui `sql/upgrade-2026_09-pulizia.sql`; per blocco
-   account a tempo, rate limit e registro azioni esegui
-   `sql/upgrade-2026_12-sicurezza.sql`; per la lingua/profilo della company
-   (italiano con SDI o inglese solo PDF) esegui `sql/upgrade-2026_12-i18n.sql`.
+3. Applica le eventuali modifiche allo schema fornite con la release: se le
+   note di rilascio le indicano, esegui lo script `sql/upgrade-*.sql`
+   corrispondente (vedi [DEVELOPMENT.it.md](DEVELOPMENT.it.md)).
 4. Sostituisci i file del frontend. Se gli utenti vedono ancora la versione
    vecchia, svuota la cache del browser (Ctrl+F5).
 5. Se hai attivato `APP_ENV=production` e cambiato le dipendenze, svuota

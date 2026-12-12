@@ -100,8 +100,7 @@ Each company has a `lingua` (language, `it` or `en`) and a `valuta` (currency, `
 Each invoice records the language and currency it was issued with (`invoice.lingua`, `invoice.valuta`):
 if the company changes profile, invoices already issued stay as they were (PDF and SDI XML availability included).
 
-The interface language, instead, is per user (`user.lang`, `it` or `en`, default `it`). Existing companies stay `it`
-(run `sql/upgrade-2026_12-i18n.sql`).
+The interface language, instead, is per user (`user.lang`, `it` or `en`, default `it`).
 
 ### Translation of backend messages
 

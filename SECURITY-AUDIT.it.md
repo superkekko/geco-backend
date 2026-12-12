@@ -24,7 +24,7 @@ Il problema vero era l'**isolamento tra company**: più endpoint accettavano id 
 | 9 | Media | Refresh token salvati in chiaro nel DB | Corretto (SHA-256) |
 | 10 | Media | Nessun header di sicurezza; redirect HTTPS commentato | Header aggiunti; HTTPS **azione manuale** |
 | 11 | Media | Vue/Vue Router/Tailwind da CDN con versioni flottanti e senza SRI, con token di sessione in `localStorage` | Vue/Router ora locali e fissi; Tailwind fissato |
-| 12 | Media | Blocco account permanente dopo 5 tentativi: chiunque conosca uno username può bloccarlo (DoS); nessun rate limit per IP | Corretto (blocco a tempo `LOCKOUT_MINUTES`, rate limit per IP su login e forgot-password; su installazioni esistenti eseguire `sql/upgrade-2026_12-sicurezza.sql`) |
+| 12 | Media | Blocco account permanente dopo 5 tentativi: chiunque conosca uno username può bloccarlo (DoS); nessun rate limit per IP | Corretto (blocco a tempo `LOCKOUT_MINUTES`, rate limit per IP su login e forgot-password) |
 | 13 | Bassa | Nessun return in `getEmployeeIds` per ruoli non-HR → errore 500 | Corretto |
 | 14 | Bassa | Enumerazione utenti per tempo di risposta al login | Corretto |
 | 15 | Bassa | Log con username/email; messaggio JWT verboso; `X-Forwarded-For` non validato | Corretto |
@@ -125,4 +125,4 @@ Frontend: `index.html`, `.htaccess`, `js/vendor/*` (nuovi).
 
 ## Aggiornamento: registro delle azioni sensibili
 
-Nuova tabella `audit_log` (in `sql/upgrade-2026_12-sicurezza.sql`) e endpoint `GET /api/audit-log` (Admin: propria company; SuperAdmin: tutte). Registra accessi, reset password, gestione utenti/ruoli/company, eliminazioni, upload, export/import e cron con utente, IP ed esito (anche i rifiuti 403). Mai password, token o valori dei campi. Conservazione `AUDIT_RETENTION_DAYS` (default 365). Checklist operativa: `GO-LIVE.md`.
+Nuova tabella `audit_log` (in `sql/00-fresh-install.sql`) e endpoint `GET /api/audit-log` (Admin: propria company; SuperAdmin: tutte). Registra accessi, reset password, gestione utenti/ruoli/company, eliminazioni, upload, export/import e cron con utente, IP ed esito (anche i rifiuti 403). Mai password, token o valori dei campi. Conservazione `AUDIT_RETENTION_DAYS` (default 365). Checklist operativa: `GO-LIVE.md`.

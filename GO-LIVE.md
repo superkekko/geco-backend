@@ -30,7 +30,7 @@ The archive received for the audit contained a real `.env`, `var/log/app.log` an
 
 ## 3. Database
 
-- [ ] Fresh install: `sql/00-fresh-install.sql`. Existing install: `sql/upgrade-2026_09-pulizia.sql`, `sql/upgrade-2026_12-sicurezza.sql` and `sql/upgrade-2026_12-i18n.sql` executed (safe to re-run; it closes active sessions, everyone logs in again once)
+- [ ] Database created from `sql/00-fresh-install.sql` (any `sql/upgrade-*.sql` scripts only when updating an existing installation)
 - [ ] Application user with privileges only on the `geco` schema (SELECT/INSERT/UPDATE/DELETE; no DROP/ALTER/FILE/SUPER)
 - [ ] Database not reachable from the Internet (port 3306 not exposed)
 - [ ] Automatic backup of the database **and** `data/upload`, and a **restore test** done at least once

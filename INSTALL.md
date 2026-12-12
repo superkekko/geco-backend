@@ -166,7 +166,7 @@ After the first run, check in the Cron panel (`/#/cron`, as SuperAdmin) that the
   `en` (PDF only, EUR or USD, VAT number/PEC optional). It is set by an Admin or the SuperAdmin; invoices already issued
   keep the language and currency they were created with.
 - Emails are in the recipient's language: the English templates are in `resources/mail-templates/en/`, the
-  Italian ones in the folder root. On an existing installation run `sql/upgrade-2026_12-i18n.sql` (see step 10).
+  Italian ones in the folder root.
 
 ## 8. Password recovery
 
@@ -211,12 +211,9 @@ This is the short version; the full go-live checklist is in `GO-LIVE.md`.
 1. Back up the database and the `data/upload` folder.
 2. Replace the backend files (without touching `.env`, `data/`, `var/`) and
    run `composer install --no-dev --optimize-autoloader`.
-3. Apply any schema changes. To bring an existing database to the latest cleanup
-   (removal of legacy tables and registration of the missing cron jobs) run
-   `sql/upgrade-2026_09-pulizia.sql`; for timed account lockout, rate limiting
-   and the action log run `sql/upgrade-2026_12-sicurezza.sql`; for the
-   company language/profile (Italian with SDI or English PDF-only) run
-   `sql/upgrade-2026_12-i18n.sql`.
+3. Apply any schema changes shipped with the release: if the release notes
+   mention them, run the matching `sql/upgrade-*.sql` script (see
+   [DEVELOPMENT.md](DEVELOPMENT.md)).
 4. Replace the frontend files. If users still see the old version, clear the
    browser cache (Ctrl+F5).
 5. If you enabled `APP_ENV=production` and changed dependencies, empty
