@@ -27,6 +27,10 @@ jobs:
           while IFS= read -r f; do php -l "$f" >/dev/null || { echo "Errore in $f"; fail=1; }; done \
             < <(find src bin config public -name '*.php')
           exit $fail
+      - name: Test unitari (traduttore i18n e lettore .env)
+        run: |
+          php tests/i18n/test_i18n.php
+          php tests/env/test_env.php
       - name: composer audit (vulnerabilità note nelle dipendenze)
         run: composer audit --locked --no-interaction
 

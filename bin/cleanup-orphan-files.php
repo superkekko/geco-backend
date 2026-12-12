@@ -29,12 +29,7 @@ use Geco\Services\CronService;
 
 require __DIR__ . '/../vendor/autoload.php';
 
-$dotenv = __DIR__ . '/../.env';
-if (file_exists($dotenv)) {
-    foreach (parse_ini_file($dotenv) as $key => $value) {
-        $_ENV[$key] = $value;
-    }
-}
+\Geco\Support\Env::load(__DIR__ . '/../.env');
 
 $containerBuilder = new ContainerBuilder();
 $dependencies = require __DIR__ . '/../config/dependencies.php';

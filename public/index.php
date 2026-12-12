@@ -7,12 +7,7 @@ use Slim\Factory\AppFactory;
 require __DIR__ . '/../vendor/autoload.php';
 
 // Carica le variabili d'ambiente dal file .env
-$dotenv = __DIR__ . '/../.env';
-if (file_exists($dotenv)) {
-    foreach (parse_ini_file($dotenv) as $key => $value) {
-        $_ENV[$key] = $value;
-    }
-}
+\Geco\Support\Env::load(__DIR__ . '/../.env');
 
 // Errori PHP a video solo in sviluppo: in produzione vanno solo nel log
 // (le eccezioni dell'app sono comunque gestite da JsonErrorHandler).

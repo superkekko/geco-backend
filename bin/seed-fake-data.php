@@ -32,6 +32,14 @@ declare(strict_types=1);
  *   php bin/seed-fake-data.php --size=demo --yes   (default size=demo)
  *   php bin/seed-fake-data.php --size=small --yes
  *   php bin/seed-fake-data.php --size=medium --yes
+ *   php bin/seed-fake-data.php --size=demo --lang=en --yes   (dati in inglese)
+ *
+ * --lang=it (default): company italiana (EUR, P.IVA/PEC, fatture elettroniche
+ *   SDI), nomi/indirizzi italiani, testi in italiano.
+ * --lang=en: company con profilo inglese (USD, solo PDF, P.IVA/PEC assenti),
+ *   nomi/indirizzi anglosassoni (Faker en_US), testi liberi in inglese, utenti
+ *   con interfaccia in inglese. Gli stati e le tipologie (Aperto, Da fare, ...)
+ *   restano i valori italiani salvati nel DB: l'interfaccia li traduce da sola.
  *
  * --yes è obbligatorio: senza, lo script si ferma prima di cancellare
  * nulla (rete di sicurezza contro un lancio per sbaglio).
@@ -50,12 +58,7 @@ use Geco\Services\{
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/../vendor-extra/fakerphp/autoload.php';
 
-$dotenv = __DIR__ . '/../.env';
-if (file_exists($dotenv)) {
-    foreach (parse_ini_file($dotenv) as $key => $value) {
-        $_ENV[$key] = $value;
-    }
-}
+\Geco\Support\Env::load(__DIR__ . '/../.env');
 
 if (($_ENV['APP_ENV'] ?? '') !== 'development') {
     fwrite(STDERR, "Rifiutato: APP_ENV non è 'development' (è '" . ($_ENV['APP_ENV'] ?? '(vuoto)') . "').\n");
@@ -63,8 +66,14 @@ if (($_ENV['APP_ENV'] ?? '') !== 'development') {
     exit(1);
 }
 
-$opts = getopt('', ['size::', 'yes']);
+$opts = getopt('', ['size::', 'lang::', 'yes']);
 $size = $opts['size'] ?? 'demo';
+$lang = $opts['lang'] ?? 'it';
+if (!in_array($lang, ['it', 'en'], true)) {
+    fwrite(STDERR, "Lingua non valida: '{$lang}'. Valori ammessi: it, en\n");
+    exit(1);
+}
+$en = $lang === 'en';
 
 if (!array_key_exists('yes', $opts)) {
     fwrite(STDERR, "Questo script CANCELLA tutti i dati di test esistenti (company, utenti, clienti,\n");
@@ -87,7 +96,14 @@ if (!isset($presets[$size])) {
 }
 $n = $presets[$size];
 
-$faker = Faker\Factory::create('it_IT');
+$faker = Faker\Factory::create($en ? 'en_US' : 'it_IT');
+
+// Testo libero generato: italiano o inglese
+function tx(string $it, string $enText): string
+{
+    global $en;
+    return $en ? $enText : $it;
+}
 
 $containerBuilder = new ContainerBuilder();
 $dependencies = require __DIR__ . '/../config/dependencies.php';
@@ -158,7 +174,7 @@ function fail($step, $errors)
     exit(1);
 }
 
-echo "Genero dati fittizi (size={$size})...\n";
+echo "Genero dati fittizi (size={$size}, lang={$lang})...\n";
 
 // -----------------------------------------------------------------
 // 1) Company + primo Admin (già gestito da CompanyService::create():
@@ -166,12 +182,15 @@ echo "Genero dati fittizi (size={$size})...\n";
 // -----------------------------------------------------------------
 $companyData = [
     'name'           => $faker->company() . ' (demo)',
-    'piva'           => $faker->vat(),
-    'cf'             => $faker->vat(),
+    // Profilo it: dati per lo SDI (P.IVA, PEC); profilo en: solo PDF, nessun dato fiscale italiano
+    'piva'           => $en ? null : $faker->vat(),
+    'cf'             => $en ? null : $faker->vat(),
     'sede'           => $faker->streetAddress() . ', ' . $faker->postcode() . ', ' . $faker->city(),
-    'nazione'        => 'Italia',
-    'telefono'       => $faker->bothify('0## ### ####'),
-    'pec'            => "pec.{$slug}@example.test",
+    'nazione'        => $en ? 'United States' : 'Italia',
+    'telefono'       => $en ? $faker->bothify('+1 ### ### ####') : $faker->bothify('0## ### ####'),
+    'pec'            => $en ? null : "pec.{$slug}@example.test",
+    'lingua'         => $lang,
+    'valuta'         => $en ? 'USD' : 'EUR',
     'reference_user' => "admin-{$slug}",
     'reference_name' => $faker->name(),
     'reference_mail' => "admin.{$slug}@example.test",
@@ -195,6 +214,7 @@ $companyId = (int) $company['id'];
 $db->update('user', [
     'passwd_hash'        => password_hash(DEMO_PASSWORD, PASSWORD_BCRYPT, ['cost' => 12]),
     'reset_password'     => 0,
+    'lang'               => $lang,
     'token_reset'        => null,
     'token_reset_expire' => null,
 ], 'usr_id=%s', $companyData['reference_user']);
@@ -224,6 +244,7 @@ for ($i = 0; $i < $n['users']; $i++) {
         'ferie_annuali'     => 26,
         'permessi_annuali'  => 32,
         'password'          => DEMO_PASSWORD,
+        'lang'              => $lang,
     ], $actor);
 
     if (!$result['success']) {
@@ -256,9 +277,9 @@ $linkableUsers = array_values(array_merge(...array_values($usersByRole ?: [[]]))
 for ($i = 0; $i < $n['employees']; $i++) {
     $data = [
         'nominativo'  => $faker->name(),
-        'cf'          => $faker->taxId(),
+        'cf'          => $en ? null : $faker->taxId(),
         'mail'        => "employee{$i}.{$slug}@example.test",
-        'telefono'    => $faker->bothify('3## ### ####'),
+        'telefono'    => $en ? $faker->bothify('+1 ### ### ####') : $faker->bothify('3## ### ####'),
         'status'      => $faker->randomElement(['Attivo', 'Attivo', 'Attivo', 'In prova']),
         'data_inizio' => $faker->dateTimeBetween('-3 years', '-1 month')->format('Y-m-d'),
         'ral'         => $faker->numberBetween(22, 55) * 1000,
@@ -280,17 +301,17 @@ $clientIds = [];
 for ($i = 0; $i < $n['clients']; $i++) {
     $data = [
         'intestazione' => $faker->company(),
-        'piva'         => $faker->vat(),
-        'cf'           => $faker->vat(),
+        'piva'         => $en ? '' : $faker->vat(),
+        'cf'           => $en ? null : $faker->vat(),
         'sede'         => $faker->streetAddress() . ', ' . $faker->postcode() . ', ' . $faker->city(),
-        'pec'          => "pec.client{$i}.{$slug}@example.test",
+        'pec'          => $en ? '' : "pec.client{$i}.{$slug}@example.test",
         'mail'         => "client{$i}.{$slug}@example.test",
-        'telefono'     => $faker->bothify('0## ### ####'),
+        'telefono'     => $en ? $faker->bothify('+1 ### ### ####') : $faker->bothify('0## ### ####'),
         'assegnatario' => pickUser($usersByRole, ['Seller'], $fallbackUser),
         'supervisor'   => pickUser($usersByRole, ['Seller Supervisor'], $fallbackUser),
         'status'       => 'attivo',
     ];
-    $errors = $clientService->validate($data);
+    $errors = $clientService->validate($data, false, $companyId);
     if (!empty($errors)) { echo "  ! Cliente saltato: " . implode('; ', $errors) . "\n"; continue; }
 
     $client = $clientService->create($data, $actor);
@@ -308,7 +329,7 @@ if (empty($clientIds)) {
 $quotationStatuses = ['Aperta', 'In negoziazione', 'Vinta', 'Persa'];
 for ($i = 0; $i < $n['quotations']; $i++) {
     $data = [
-        'nome'         => 'Offerta ' . $faker->bs(),
+        'nome'         => tx('Offerta ', 'Proposal: ') . $faker->bs(),
         'client_id'    => $clientIds[array_rand($clientIds)],
         'assegnatario' => pickUser($usersByRole, ['Seller', 'Seller Supervisor'], $fallbackUser),
         'dettagli'     => $faker->sentence(12),
@@ -411,7 +432,7 @@ for ($i = 0; $i < $n['invoices']; $i++) {
         'data_emissione' => $dataEmissione->format('Y-m-d'),
         'data_scadenza'  => (clone $dataEmissione)->modify('+30 days')->format('Y-m-d'),
         'cond_pagamento' => 'MP05',
-        'descrizione'    => 'Servizi professionali',
+        'descrizione'    => tx('Servizi professionali', 'Professional services'),
     ];
     $errors = $invoiceService->validate($data);
     if (!empty($errors)) { echo "  ! Fattura saltata: " . implode('; ', $errors) . "\n"; continue; }
@@ -422,7 +443,7 @@ for ($i = 0; $i < $n['invoices']; $i++) {
     $imponibile = $faker->numberBetween(500, 20000);
     $invoiceService->addRow((int) $invoice['id'], [
     	'id_progetto'	   => $projectIds[array_rand($projectIds)],
-        'descrizione'      => 'Attività di ' . $faker->bs(),
+        'descrizione'      => tx('Attività di ', 'Activity: ') . $faker->bs(),
         'quantita'         => 1,
         'importo_unitario' => $imponibile,
         'aliquota_iva'     => 22,
