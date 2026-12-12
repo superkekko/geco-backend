@@ -100,8 +100,7 @@ Ogni company ha una `lingua` (`it` o `en`) e una `valuta` (`EUR` o `USD`), impos
 Ogni fattura registra la lingua e la valuta con cui è stata emessa (`invoice.lingua`, `invoice.valuta`):
 se la company cambia profilo, le fatture già emesse restano com'erano (PDF e disponibilità dell'XML SDI compresi).
 
-La lingua dell'interfaccia è invece per utente (`user.lang`, `it` o `en`, default `it`). Le company esistenti restano `it`
-(eseguire `sql/upgrade-2026_12-i18n.sql`).
+La lingua dell'interfaccia è invece per utente (`user.lang`, `it` o `en`, default `it`).
 
 ### Traduzione dei messaggi del backend
 

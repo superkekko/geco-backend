@@ -24,7 +24,7 @@ The real problem was **isolation between companies**: several endpoints accepted
 | 9 | Medium | Refresh tokens stored in plain text in the DB | Fixed (SHA-256) |
 | 10 | Medium | No security headers; HTTPS redirect commented out | Headers added; HTTPS **manual action** |
 | 11 | Medium | Vue/Vue Router/Tailwind from CDN with floating versions and no SRI, with session token in `localStorage` | Vue/Router now local and pinned; Tailwind pinned |
-| 12 | Medium | Permanent account lock after 5 attempts: anyone who knows a username can lock it (DoS); no per-IP rate limit | Fixed (timed lock `LOCKOUT_MINUTES`, per-IP rate limit on login and forgot-password; on existing installs run `sql/upgrade-2026_12-sicurezza.sql`) |
+| 12 | Medium | Permanent account lock after 5 attempts: anyone who knows a username can lock it (DoS); no per-IP rate limit | Fixed (timed lock `LOCKOUT_MINUTES`, per-IP rate limit on login and forgot-password) |
 | 13 | Low | No return in `getEmployeeIds` for non-HR roles → 500 error | Fixed |
 | 14 | Low | User enumeration through login response time | Fixed |
 | 15 | Low | Logs with username/email; verbose JWT message; `X-Forwarded-For` not validated | Fixed |
@@ -125,4 +125,4 @@ Frontend: `index.html`, `.htaccess`, `js/vendor/*` (new).
 
 ## Update: log of sensitive actions
 
-New `audit_log` table (in `sql/upgrade-2026_12-sicurezza.sql`) and `GET /api/audit-log` endpoint (Admin: own company; SuperAdmin: all). It records logins, password resets, user/role/company management, deletions, uploads, export/import and cron with user, IP and outcome (including 403 denials). Never passwords, tokens or field values. Retention `AUDIT_RETENTION_DAYS` (default 365). Operational checklist: `GO-LIVE.md`.
+New `audit_log` table (in `sql/00-fresh-install.sql`) and `GET /api/audit-log` endpoint (Admin: own company; SuperAdmin: all). It records logins, password resets, user/role/company management, deletions, uploads, export/import and cron with user, IP and outcome (including 403 denials). Never passwords, tokens or field values. Retention `AUDIT_RETENTION_DAYS` (default 365). Operational checklist: `GO-LIVE.md`.
