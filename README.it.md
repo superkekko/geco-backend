@@ -108,3 +108,7 @@ I testi nel codice restano in italiano; `Geco\Support\I18n` traduce quelli in us
 con il catalogo `resources/lang/en.php`. La lingua della risposta è l'header `Accept-Language` (lo invia il frontend),
 altrimenti `user.lang` del JWT, altrimenti `it`. I dati inseriti dagli utenti non vengono mai tradotti. Dettagli e ricette
 in [`DEVELOPMENT.it.md`](DEVELOPMENT.it.md); test: `php tests/i18n/test_i18n.php` (senza database).
+
+## Licenza
+
+MIT — vedi [LICENSE](LICENSE). Componenti di terze parti e relative licenze: [THIRD-PARTY.it.md](THIRD-PARTY.it.md).

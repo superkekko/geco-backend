@@ -108,3 +108,7 @@ Texts in the code stay in Italian; `Geco\Support\I18n` translates the outgoing o
 using the `resources/lang/en.php` catalog. The response language is the `Accept-Language` header (sent by the frontend),
 otherwise `user.lang` from the JWT, otherwise `it`. User-entered data is never translated. Details and recipes
 in [`DEVELOPMENT.md`](DEVELOPMENT.md); test: `php tests/i18n/test_i18n.php` (no database needed).
+
+## License
+
+MIT — see [LICENSE](LICENSE). Third-party components and their licenses: [THIRD-PARTY.md](THIRD-PARTY.md).

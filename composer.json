@@ -1,6 +1,7 @@
 {
     "name": "geco/backend",
     "description": "GECO Backend API — Slim 4",
+    "license": "MIT",
     "type": "project",
     "require": {
         "php": "^8.2",
