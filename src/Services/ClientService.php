@@ -49,7 +49,8 @@ class ClientService
 
         $rows = $this->db->query(
             "SELECT id, intestazione, piva, cf, sede, telefono, mail, pec,
-                    status, assegnatario, supervisor, utente_ins, tms_ins
+                    status, assegnatario, supervisor, utente_ins, tms_ins,
+                    (SELECT u.name FROM user u WHERE u.usr_id = client.assegnatario) AS assegnatario_nome
              FROM client $where
              ORDER BY intestazione ASC
              $limitSql",

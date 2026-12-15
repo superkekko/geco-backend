@@ -59,6 +59,7 @@ class TaskService
 
         $rows = $this->db->query(
             "SELECT t.id, t.codice, t.nome, t.stato, t.assegnatario,
+                    (SELECT u.name FROM user u WHERE u.usr_id = t.assegnatario) AS assegnatario_nome,
                     t.data_inizio, t.data_fine, t.data_completamento,
                     t.avanzamento, t.milestone,
                     t.id_progetto, t.id_padre, t.is_padre, t.id_sprint,

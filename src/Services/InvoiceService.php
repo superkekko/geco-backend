@@ -69,6 +69,10 @@ class InvoiceService
         if (!empty($filters['status'])) {
             $where   .= ' AND i.status = %s';
             $params[] = $filters['status'];
+        } elseif (!empty($filters['exclude_closed'])) {
+            // Nasconde annullate e pagate; ignorato se è scelto uno stato specifico
+            $where   .= ' AND i.status NOT IN %ls';
+            $params[] = ['annullata', 'pagata'];
         }
         if (!empty($filters['tipo_doc'])) {
             $where   .= ' AND i.tipo_doc = %s';
