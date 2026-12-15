@@ -256,6 +256,8 @@ class ProjectService
         // qui sopra andamento è già comprensivo della proiezione punto per
         // punto).
         $forecast = $this->projectForecastService->totalsForProject($projectId);
+        $forecastEoy = $this->projectForecastService->totalsForProject($projectId, date('Y') . '-12-31');
+        $consolidated = (float) $revenue - $cost;
 
         return [
             'project'              => $project,
@@ -264,7 +266,16 @@ class ProjectService
             'costo'                => $cost,
             'ricavo'               => (float)$revenue,
             'fatturato'            => (float)$invoiced,
-            'margine'              => (float)$revenue - $cost,
+            'margine'              => $consolidated,
+            // Riquadri dell'economics:
+            //  - budget: bc_ricavo - bc_costo
+            //  - consolidato: rapportini (costi) e fatture (ricavi) già registrati
+            //  - EoY: consolidato + previsionale con data entro il 31/12 dell'anno corrente
+            //  - EoP: consolidato + tutto il previsionale (fine progetto)
+            'margine_budget'       => round((float)($project['bc_ricavo'] ?? 0) - (float)($project['bc_costo'] ?? 0), 2),
+            'margine_consolidato'  => round($consolidated, 2),
+            'margine_eoy'          => round($consolidated + ($forecastEoy['ricavo'] - $forecastEoy['costo']), 2),
+            'margine_eop'          => round($consolidated + ($forecast['ricavo'] - $forecast['costo']), 2),
             'forecast_costo'       => $forecast['costo'],
             'forecast_ricavo'      => $forecast['ricavo'],
             'margine_previsionale' => ((float)$revenue - $cost) + ($forecast['ricavo'] - $forecast['costo']),

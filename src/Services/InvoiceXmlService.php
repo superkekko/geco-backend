@@ -124,6 +124,7 @@ class InvoiceXmlService
                 'modalita' => $company['tipo_pagamento'] ?? 'MP05',
                 'totale'   => FatturaPA::dec($totale),
                 'scadenza' => $invoice['data_scadenza'],
+                'istituto' => $company['banca'] ?? null,
                 'iban'     => $company['iban'],
             ]);
         }

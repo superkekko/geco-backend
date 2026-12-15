@@ -23,7 +23,7 @@ class CompanyController extends BaseController
     // abbonamento (importo/sconto/seats/bill_type/stato) — è deciso e
     // gestito unicamente da SuperAdmin.
     private const FISCAL_FIELDS_EDITABLE_BY_ADMIN = [
-        'regime_fiscale', 'lingua', 'valuta', 'iban', 'tipo_pagamento',
+        'regime_fiscale', 'lingua', 'valuta', 'iban', 'bic', 'banca', 'tipo_pagamento',
         'cassaprevidenziale', 'aliquotacassa', 'ivacassa',
     ];
 
