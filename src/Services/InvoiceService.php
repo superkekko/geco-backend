@@ -332,6 +332,11 @@ class InvoiceService
             $this->bookRevenueOnProjects($invoice, $user);
         }
 
+        // Annullando la fattura i ricavi contabilizzati sui progetti vengono tolti
+        if ($newStatus === 'annullata') {
+            $this->db->delete('project_avanzamento', "id_invoice = %i AND tipologia = 'fatture'", $id);
+        }
+
         return ['success' => true, 'message' => "Stato aggiornato a '$newStatus'", 'data' => $this->findById($id, (int) $invoice['company_id'])];
     }
 
@@ -538,14 +543,15 @@ class InvoiceService
 
             $isPositive = in_array($invoice['tipo_doc'], $positiveDocs, true);
             $importo    = $isPositive
-                ? ($row['imponibile'] + $row['sconto'])   // sconto è negativo in DB
-                : -abs($row['imponibile']);
+                ? ((float) $row['imponibile'] + (float) ($row['sconto'] ?? 0))   // sconto è negativo in DB
+                : -abs((float) $row['imponibile']);
 
             $this->db->insert('project_avanzamento', [
                 'id_progetto' => $row['id_progetto'],
                 'codice'      => $row['codice'],
                 'voce'        => $row['descrizione'],
                 'tipologia'   => 'fatture',
+                'id_invoice'  => $invoice['id'],
                 'data'        => $invoice['data_scadenza'] ?? $invoice['data_emissione'],
                 'importo'     => round($importo, 4),
                 'utente_ins'  => $user['usr_id'],

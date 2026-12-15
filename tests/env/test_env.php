@@ -39,6 +39,11 @@ check('apice chiuso poi altro testo', $v['MAIL_PASSWORD'], 'abc');
 check('apice non chiuso = testo', $v['BROKEN'], '"non chiuso');
 check('righe invalide ignorate', array_key_exists('1BAD', $v) || array_key_exists('riga senza uguale', $v), false);
 
+// load(): le variabili vuote non vengono impostate (valgono i default)
+$tmp = tempnam(sys_get_temp_dir(), 'env'); file_put_contents($tmp, "UPLOAD_PATH=\nFOO_SET=x\n"); unset($_ENV['UPLOAD_PATH'], $_ENV['FOO_SET']); Env::load($tmp); unlink($tmp);
+check('load: vuoto non impostato', array_key_exists('UPLOAD_PATH', $_ENV), false);
+check('load: valore impostato', $_ENV['FOO_SET'] ?? null, 'x');
+
 // .env.example deve essere leggibile e completo
 $ex = Env::parse(file_get_contents(__DIR__ . '/../../.env.example'));
 check('.env.example: DB_PORT', $ex['DB_PORT'] ?? null, '3306');

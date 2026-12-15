@@ -79,7 +79,7 @@ class TaskController extends BaseController
 
             'add-note'    => $this->handleAddNote($id, $body, $user, $response),
             'edit-note'   => $this->handleEditNote($id, $body, $user, $response),
-            'delete-note' => $this->handleDeleteNote($id, $body, $response),
+            'delete-note' => $this->handleDeleteNote($id, $body, $user, $response),
 
             'add-watcher'    => $this->handleAddWatcher($id, $body, $user, $response),
             'remove-watcher' => $this->handleRemoveWatcher($id, $body, $user, $response),
@@ -166,12 +166,14 @@ class TaskController extends BaseController
         return $this->ok($response, ['message' => 'Nota aggiornata']);
     }
 
-    private function handleDeleteNote(int $parentId, array $body, ResponseInterface $response): ResponseInterface
+    private function handleDeleteNote(int $parentId, array $body, array $user, ResponseInterface $response): ResponseInterface
     {
         if (empty($body['note_id'])) {
             return $this->badRequest($response, 'note_id obbligatorio');
         }
-        $this->taskService->deleteNote($parentId, (int)$body['note_id']);
+        if (!$this->taskService->deleteNote($parentId, (int)$body['note_id'], $user)) {
+            return $this->forbidden($response, 'Puoi eliminare solo le note che hai inserito');
+        }
         return $this->noContent($response);
     }
 

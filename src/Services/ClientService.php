@@ -97,21 +97,21 @@ class ClientService
         );
 
         $client['projects'] = $this->db->query(
-            'SELECT id, codice, nome, stato, data_apertura FROM project WHERE client_id = %i ORDER BY data_apertura DESC',
-            $id
+            'SELECT id, codice, nome, stato, data_apertura FROM project WHERE client_id = %i AND company_id = %i ORDER BY data_apertura DESC',
+            $id, $companyId
         );
 
         $client['invoices'] = $this->db->query(
             "SELECT id, numero, data_emissione, status,
                     COALESCE((SELECT SUM(d.imponibile) FROM invoice_detail d WHERE d.invoice_id = invoice.id), 0) AS imponibile_totale
              FROM invoice
-             WHERE client_id = %i
+             WHERE client_id = %i AND company_id = %i
              ORDER BY data_emissione DESC",
-            $id
+            $id, $companyId
         );
 
         // Indicatori per la cancellazione
-        $client['can_delete'] = $this->canDelete($id);
+        $client['can_delete'] = $this->canDelete($id, $companyId);
 
         return $client;
     }
@@ -183,11 +183,14 @@ class ClientService
     // ---------------------------------------------------------------
     // Verifica se il cliente è eliminabile
     // ---------------------------------------------------------------
-    public function canDelete(int $id): bool
+    public function canDelete(int $id, ?int $companyId = null): bool
     {
-        $hasProjects   = (int) $this->db->queryFirstField('SELECT COUNT(1) FROM project WHERE client_id = %i', $id);
-        $hasInvoices   = (int) $this->db->queryFirstField('SELECT COUNT(1) FROM invoice WHERE client_id = %i', $id);
-        $hasQuotations = (int) $this->db->queryFirstField('SELECT COUNT(1) FROM quotation WHERE client_id = %i', $id);
+        // Le righe collegate vanno cercate solo nella company del cliente: le fatture SaaS
+        // (company_id = 0) usano come client_id l'id della company cliente e non c'entrano.
+        $companyId ??= (int) $this->db->queryFirstField('SELECT company_id FROM client WHERE id = %i', $id);
+        $hasProjects   = (int) $this->db->queryFirstField('SELECT COUNT(1) FROM project WHERE client_id = %i AND company_id = %i', $id, $companyId);
+        $hasInvoices   = (int) $this->db->queryFirstField('SELECT COUNT(1) FROM invoice WHERE client_id = %i AND company_id = %i', $id, $companyId);
+        $hasQuotations = (int) $this->db->queryFirstField('SELECT COUNT(1) FROM quotation WHERE client_id = %i AND company_id = %i', $id, $companyId);
 
         return $hasProjects === 0 && $hasInvoices === 0 && $hasQuotations === 0;
     }
@@ -277,9 +280,21 @@ class ClientService
         ], 'id=%i AND id_client=%i', $noteId, $parentId);
     }
 
-    public function deleteNote(int $parentId, int $noteId): void
+    /**
+     * Elimina una nota solo se l'ha inserita l'utente stesso (anche gli Admin non cancellano le note altrui).
+     * Ritorna false se la nota esiste ma è di un altro utente.
+     */
+    public function deleteNote(int $parentId, int $noteId, array $user): bool
     {
+        $author = $this->db->queryFirstField('SELECT utente_ins FROM client_note WHERE id = %i AND id_client = %i', $noteId, $parentId);
+        if ($author === null) {
+            return true; // già assente: l'eliminazione è idempotente
+        }
+        if ($author !== $user['usr_id']) {
+            return false;
+        }
         $this->db->delete('client_note', 'id=%i AND id_client=%i', $noteId, $parentId);
+        return true;
     }
 
     // ---------------------------------------------------------------

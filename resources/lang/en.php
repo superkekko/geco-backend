@@ -7,6 +7,7 @@ declare(strict_types=1);
 // Per aggiungere un messaggio: inserire qui l'italiano così com'è nel codice e la traduzione.
 return [
     'exact' => [
+        'Puoi eliminare solo le note che hai inserito' => 'You can only delete the notes you added',
         'Token mancante' => 'Missing token',
         'Almeno un carattere speciale' => 'At least one special character',
         'Almeno un numero' => 'At least one number',
@@ -250,7 +251,7 @@ return [
         'Timesheet per {p} già esistente' => 'Timesheet for {p} already exists',
         'Tipo di export sconosciuto: \'{t}\'. Validi: {r}' => 'Unknown export type: \'{t}\'. Valid types: {r}',
         'Tipo di export sconosciuto: {t}' => 'Unknown export type: {t}',
-        'GECO — {n} nuovi aggiornamenti' => 'GECO — {n} new updates',
+        'GECO — {count} nuovi aggiornamenti' => 'GECO — {count} new updates',
         'il contenuto non corrisponde all\'estensione .{e}' => 'the content does not match the .{e} extension',
         '{f}: errore durante il salvataggio su disco' => '{f}: error while saving to disk',
         '{f}: supera la dimensione massima consentita ({m} MB)' => '{f}: exceeds the maximum allowed size ({m} MB)',

@@ -272,9 +272,21 @@ class IssueService
         ], 'id=%i AND id_issue=%i', $noteId, $parentId);
     }
 
-    public function deleteNote(int $parentId, int $noteId): void
+    /**
+     * Elimina una nota solo se l'ha inserita l'utente stesso (anche gli Admin non cancellano le note altrui).
+     * Ritorna false se la nota esiste ma è di un altro utente.
+     */
+    public function deleteNote(int $parentId, int $noteId, array $user): bool
     {
+        $author = $this->db->queryFirstField('SELECT utente_ins FROM issue_note WHERE id = %i AND id_issue = %i', $noteId, $parentId);
+        if ($author === null) {
+            return true; // già assente: l'eliminazione è idempotente
+        }
+        if ($author !== $user['usr_id']) {
+            return false;
+        }
         $this->db->delete('issue_note', 'id=%i AND id_issue=%i', $noteId, $parentId);
+        return true;
     }
 
     // ---------------------------------------------------------------

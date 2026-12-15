@@ -87,7 +87,7 @@ via the web.
 | `MAX_FAILED_ATTEMPTS` / `LOCKOUT_MINUTES` | Consecutive wrong passwords after which the account is locked for `LOCKOUT_MINUTES` minutes (default 5 / 15). The lock expires on its own. |
 | `RATE_LIMIT_LOGIN_PER_IP` / `RATE_LIMIT_WINDOW_MINUTES` | Maximum failed logins per IP within the window (default 20 / 15 min); beyond that: 429 response. |
 | `CLIENT_IP_HEADER` | Leave it empty if the backend is exposed directly. If it sits behind a trusted proxy/tunnel (e.g. `CF-Connecting-IP`) set it, otherwise all users share the same IP and the limit triggers for everyone. |
-| `UPLOAD_PATH` / `MAX_UPLOAD_MB` | Folder and limit for attachments. If `UPLOAD_PATH` is empty it uses `data/upload`. |
+| `UPLOAD_PATH` / `MAX_UPLOAD_MB` | Folder and limit for attachments. If `UPLOAD_PATH` is empty it uses `data/upload` (in general, a variable left empty in `.env` falls back to its default). |
 | `MAIL_*` | SMTP for emails. With `MAIL_HOST` empty, sending is skipped and logged as a warning, without making requests fail. |
 | `SAAS_PROVIDER_*` | Tax data of whoever runs the platform: they appear as the issuer on the subscription invoices generated for tenants. Fill them in before creating the first company. |
 
@@ -226,8 +226,14 @@ test data** (it always preserves SuperAdmin accounts) and refuses to
 run if `APP_ENV` is not `development`. Details in `SEED-DATA.md`.
 
 ```
-php bin/seed-fake-data.php --size=demo --yes
+php bin/seed-fake-data.php --size=demo --yes             # Italian company (default, --lang=it)
+php bin/seed-fake-data.php --size=demo --lang=en --yes   # English company (USD, PDF invoices only)
 ```
+
+`--lang` sets the company profile (`company.lingua`) and the language of the
+fictitious data. The users created get the same language (`user.lang`), and it
+is the one used for the emails they receive. Each user can change it later from
+their profile.
 
 ## 12. Common problems
 

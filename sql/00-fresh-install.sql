@@ -452,6 +452,7 @@ CREATE TABLE `project_avanzamento` (
   `dettagli` text DEFAULT NULL,
   `tipologia` varchar(255) NOT NULL,
   `rapportino` int(1) NOT NULL DEFAULT 0,
+  `id_invoice` int(11) DEFAULT NULL COMMENT 'fattura che ha generato la riga (tipologia fatture)',
   `data` date NOT NULL,
   `importo` decimal(20,4) NOT NULL,
   `tms_ins` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -910,7 +911,8 @@ ALTER TABLE `project`
 ALTER TABLE `project_avanzamento`
   ADD PRIMARY KEY (`id`),
   ADD KEY `tipologia` (`tipologia`),
-  ADD KEY `id_progetto` (`id_progetto`);
+  ADD KEY `id_progetto` (`id_progetto`),
+  ADD KEY `id_invoice` (`id_invoice`);
 
 --
 -- Indici per le tabelle `project_note`

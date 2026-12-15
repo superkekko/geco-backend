@@ -63,7 +63,7 @@ class FileService
         private readonly LoggerInterface $logger,
         array $settings = [],
     ) {
-        $this->uploadPath    = rtrim($settings['storage']['upload_path'] ?? (__DIR__ . '/../../data/upload'), '/');
+        $this->uploadPath    = rtrim(str_replace('\\', '/', ($settings['storage']['upload_path'] ?? '') !== '' ? $settings['storage']['upload_path'] : (__DIR__ . '/../../data/upload')), '/');
         $this->maxUploadBytes = (int) ($settings['storage']['max_upload_mb'] ?? 25) * 1024 * 1024;
     }
 
