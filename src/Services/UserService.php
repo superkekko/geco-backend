@@ -98,6 +98,13 @@ class UserService
         return $profile;
     }
 
+    /** Lingua predefinita di un nuovo utente: quella (it/en) del profilo della sua company. */
+    private function defaultLang(int $companyId): string
+    {
+        $l = $this->db->queryFirstField('SELECT lingua FROM company WHERE id = %i', $companyId);
+        return in_array($l, ['it', 'en'], true) ? $l : 'it';
+    }
+
     // ---------------------------------------------------------------
     // Crea un nuovo utente
     // Genera il token di reset se non viene passata una password
@@ -140,7 +147,7 @@ class UserService
             'company_id'              => $currentUser['company_id'],
             'valid'                   => (int)($data['valid'] ?? 1),
             'notification_mail'       => (int)($data['notification_mail'] ?? 0),
-            'lang'                    => $data['lang'] ?? 'it',
+            'lang'                    => $data['lang'] ?? $this->defaultLang((int) $currentUser['company_id']),
             'costo'                   => $this->nullableFloat($data['costo'] ?? null),
             'ore_lav'                 => $this->nullableFloat($data['ore_lav'] ?? null),
             'ferie_annuali'           => $this->nullableFloat($data['ferie_annuali'] ?? null),

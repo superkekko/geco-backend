@@ -16,6 +16,7 @@ namespace Geco\Support;
  *   CHIAVE='valore letterale'     → tra apici singoli: nessun escape
  *   # riga di commento, righe vuote ed eventuale prefisso "export " ignorati
  *
+ * Le variabili con valore vuoto non vengono impostate (valgono i valori predefiniti).
  * Nessuna interpolazione ($VAR) e nessuna conversione di tipo: i valori sono
  * sempre stringhe. Se una password contiene " #" (spazio + cancelletto) o
  * inizia con un apice, va scritta tra apici.
@@ -35,7 +36,11 @@ final class Env
         }
         $vars = self::parse((string) file_get_contents($path));
         foreach ($vars as $key => $value) {
-            $_ENV[$key] = $value;
+            // Una variabile vuota (es. "UPLOAD_PATH=") equivale a "non impostata", così
+            // `$_ENV['X'] ?? 'default'` usa il valore predefinito come descritto in .env.example.
+            if ($value !== '') {
+                $_ENV[$key] = $value;
+            }
         }
         return $vars;
     }

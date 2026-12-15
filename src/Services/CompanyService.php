@@ -142,6 +142,7 @@ class CompanyService
                 'company_id'             => $companyId,
                 'valid'                  => 1,
                 'notification_mail'      => 1,
+                'lang'                   => $data['lingua'] ?? 'it',   // email di benvenuto nella lingua della company
                 'reset_password'         => 2,
                 'token_reset'            => $adminResetToken,
                 'reset_link_sent'        => 0,

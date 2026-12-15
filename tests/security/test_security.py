@@ -92,7 +92,7 @@ cases=[('task','/tasks','task',{'nome':'t','id_progetto':prj}),
        ('issue','/issues','issue',{'nome':'i','id_progetto':prj}),
        ('project','/projects','project',{'codice':'PX1','nome':'p','client_id':1,'manager':'admin-demo','venditore':'admin-demo'}),
        ('quotation','/quotations','quotation',{'client_id':1,'nome':'q','importo':100}),
-       ('invoice','/invoices','invoice',{'client_id':1,'data_emissione':'2026-11-01','tipo_doc':'TD01','data_scadenza':'2026-12-01','cond_pagamento':'TP02'})]
+       ('invoice','/invoices','invoice',{'client_id':1,'data_emissione':'2026-11-01','tipo_doc':'Fattura','data_scadenza':'2026-12-01','cond_pagamento':'TP02'})]
 for name,path,tbl,body in cases:
     cb,bb=call('POST',path,body,TB)
     check(f'B non crea {name} con riferimento a dati di A', cb==400 and isinstance(bb,dict) and bb.get('error')=='Riferimento a un elemento non valido' and db(f"SELECT COUNT(*) FROM {tbl} WHERE company_id=2")=='0',(cb,str(bb)[:150]))
@@ -256,7 +256,34 @@ if newinv:
     db(f"DELETE FROM invoice_detail WHERE invoice_id={newinv}"); db(f"DELETE FROM invoice WHERE id={newinv}")
 c,b=call('POST','/companies',{'name':'ACME Inc','reference_mail':'a@example.test','reference_user':'acme-admin','reference_name':'Ann'},TS); check('nuova company it senza P.IVA/PEC rifiutata',c==400,(c,b))
 c,b=call('POST','/companies',{'name':'ACME Inc','lingua':'en','valuta':'USD','reference_mail':'a@example.test','reference_user':'acme-admin','reference_name':'Ann','stato':'Attiva','importo':0,'sconto':0,'spazio':0,'seats':1},TS); check('nuova company en senza P.IVA/PEC accettata',c==201 and db("SELECT CONCAT(lingua,valuta) FROM company WHERE name='ACME Inc'")=='enUSD',(c,str(b)[:150]))
+check('admin di una company en riceve lang=en (email di benvenuto in inglese)', db("SELECT lang FROM user WHERE usr_id='acme-admin'")=='en')
 db("DELETE FROM invoice WHERE company_id IN (SELECT id FROM company WHERE name='ACME Inc')"); db("DELETE FROM user WHERE usr_id='acme-admin'"); db("DELETE FROM company WHERE name='ACME Inc'")
+
+# --- Note: le può eliminare solo chi le ha inserite
+c,b=call('PUT','/tasks/4',{'action':'add-note','nota':'nota-mia'},TA); nm=db("SELECT id FROM task_note WHERE nota='nota-mia'")
+db(f"UPDATE task_note SET utente_ins='qualcun-altro' WHERE id={nm}")
+c,b=call('PUT','/tasks/4',{'action':'delete-note','note_id':int(nm)},TA); check('nota di un altro utente: eliminazione rifiutata (403)', c==403 and db(f"SELECT COUNT(*) FROM task_note WHERE id={nm}")=='1',(c,b))
+db(f"UPDATE task_note SET utente_ins='admin-demo' WHERE id={nm}")
+c,b=call('PUT','/tasks/4',{'action':'delete-note','note_id':int(nm)},TA); check('nota propria: eliminazione consentita', c in (200,204) and db(f"SELECT COUNT(*) FROM task_note WHERE id={nm}")=='0',(c,b))
+
+# --- Fatture SaaS (company_id=0, client_id = id company) non compaiono nel cliente con lo stesso id
+cl=int(db("SELECT id FROM client WHERE company_id=1 LIMIT 1"))
+db(f"SET sql_mode=''; INSERT INTO invoice (company_id,client_id,status,numero,tipo_doc,data_emissione) VALUES (0,{cl},'bozza','SAAS-TEST','Fattura',CURDATE())")
+check('fattura SaaS di prova inserita', db("SELECT COUNT(*) FROM invoice WHERE numero='SAAS-TEST'")=='1')
+c,b=call('GET',f'/clients/{cl}',token=TA); d=b.get('data',b) if isinstance(b,dict) else {}
+check('cliente: le fatture SaaS (company_id=0) non compaiono', c==200 and 'SAAS-TEST' not in json.dumps(b),(c,))
+db("DELETE FROM invoice WHERE numero='SAAS-TEST'")
+
+# --- Fattura annullata: spariscono i ricavi registrati sul progetto
+pj=int(db("SELECT id FROM project WHERE company_id=1 LIMIT 1"))
+db(f"SET sql_mode=''; INSERT INTO invoice (company_id,client_id,status,numero,tipo_doc,data_emissione,data_scadenza) VALUES (1,{cl},'bozza','AVZ-TEST','Fattura',CURDATE(),CURDATE())"); iv=int(db("SELECT id FROM invoice WHERE numero='AVZ-TEST'"))
+db(f"SET sql_mode=''; INSERT INTO invoice_detail (invoice_id,id_progetto,codice,descrizione,imponibile,imposta) VALUES ({iv},{pj},'R1','Riga test',100,22)")
+c,b=call('PUT',f'/invoices/{iv}',{'action':'stato','status':'confermata'},TA)
+n1=db(f"SELECT COUNT(*) FROM project_avanzamento WHERE id_invoice={iv}")
+c2,b2=call('PUT',f'/invoices/{iv}',{'action':'stato','status':'annullata'},TA)
+check('fattura confermata: ricavo registrato sul progetto', n1=='1',(c,b,n1))
+check('fattura annullata: riga di avanzamento rimossa', c2==200 and db(f"SELECT COUNT(*) FROM project_avanzamento WHERE id_invoice={iv}")=='0',(c2,b2))
+db(f"DELETE FROM project_avanzamento WHERE id_invoice={iv}"); db(f"DELETE FROM invoice_detail WHERE invoice_id={iv}"); db(f"DELETE FROM invoice WHERE id={iv}")
 
 # --- Rate limit per IP (in fondo: dopo questo l'IP resta limitato)
 db("TRUNCATE login_attempt")
