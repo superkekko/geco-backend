@@ -290,6 +290,12 @@ for ep in ('clients','tasks','issues','quotations'):
     c,b=call('GET',f'/{ep}?per_page=5',token=TA); rows=b.get('data',[]) if isinstance(b,dict) else []
     check(f'elenco {ep}: assegnatario_nome valorizzato', c==200 and rows and all(r.get('assegnatario_nome') for r in rows if r.get('assegnatario')),(c,str(rows[:1])[:120]))
 
+# --- Elenco fatture: exclude_closed nasconde annullate e pagate
+c,b=call('GET','/invoices?exclude_closed=1&per_page=100',token=TA); sts={r['status'] for r in b.get('data',[])}
+check('fatture: exclude_closed nasconde annullate e pagate', c==200 and not ({'annullata','pagata'} & sts),(c,sts))
+c,b=call('GET','/invoices?exclude_closed=1&status=pagata&per_page=100',token=TA)
+check('fatture: exclude_closed ignorato se lo stato è scelto', c==200 and all(r['status']=='pagata' for r in b.get('data',[])),(c,))
+
 # --- Rate limit per IP (in fondo: dopo questo l'IP resta limitato)
 db("TRUNCATE login_attempt")
 codes=[call('POST','/auth/login',{'username':f'ignoto{i}','password':'x'})[0] for i in range(22)]
