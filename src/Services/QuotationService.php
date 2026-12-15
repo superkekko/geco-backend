@@ -64,7 +64,8 @@ class QuotationService
         );
 
         $rows = $this->db->query(
-            "SELECT o.*, c.intestazione, c.assegnatario AS client_assegnatario
+            "SELECT o.*, c.intestazione, c.assegnatario AS client_assegnatario,
+                    (SELECT u.name FROM user u WHERE u.usr_id = o.assegnatario) AS assegnatario_nome
              FROM quotation o
              JOIN client c ON o.client_id = c.id
              $where

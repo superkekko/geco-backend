@@ -285,6 +285,11 @@ check('fattura confermata: ricavo registrato sul progetto', n1=='1',(c,b,n1))
 check('fattura annullata: riga di avanzamento rimossa', c2==200 and db(f"SELECT COUNT(*) FROM project_avanzamento WHERE id_invoice={iv}")=='0',(c2,b2))
 db(f"DELETE FROM project_avanzamento WHERE id_invoice={iv}"); db(f"DELETE FROM invoice_detail WHERE invoice_id={iv}"); db(f"DELETE FROM invoice WHERE id={iv}")
 
+# --- Elenchi: nome dell'assegnatario accanto allo user id
+for ep in ('clients','tasks','issues','quotations'):
+    c,b=call('GET',f'/{ep}?per_page=5',token=TA); rows=b.get('data',[]) if isinstance(b,dict) else []
+    check(f'elenco {ep}: assegnatario_nome valorizzato', c==200 and rows and all(r.get('assegnatario_nome') for r in rows if r.get('assegnatario')),(c,str(rows[:1])[:120]))
+
 # --- Rate limit per IP (in fondo: dopo questo l'IP resta limitato)
 db("TRUNCATE login_attempt")
 codes=[call('POST','/auth/login',{'username':f'ignoto{i}','password':'x'})[0] for i in range(22)]

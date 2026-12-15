@@ -71,6 +71,7 @@ class IssueService
 
         $rows = $this->db->query(
             "SELECT i.id, i.codice, i.nome, i.stato, i.assegnatario,
+                    (SELECT u.name FROM user u WHERE u.usr_id = i.assegnatario) AS assegnatario_nome,
                     i.data_scadenza, i.data_completamento,
                     i.id_progetto, i.id_task, i.id_padre, i.id_sprint,
                     p.codice AS prj_codice, p.nome AS prj_nome,
