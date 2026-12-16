@@ -264,13 +264,22 @@ class IssueService
         );
     }
 
-    public function editNote(int $parentId, int $noteId, string $nota, array $user): void
+    /**
+     * Modifica una nota solo se l'ha inserita l'utente stesso.
+     * Ritorna false se la nota esiste ma è di un altro utente.
+     */
+    public function editNote(int $parentId, int $noteId, string $nota, array $user): bool
     {
+        $author = $this->db->queryFirstField('SELECT utente_ins FROM issue_note WHERE id = %i AND id_issue = %i', $noteId, $parentId);
+        if ($author !== null && $author !== $user['usr_id']) {
+            return false;
+        }
         $this->db->update('issue_note', [
             'nota'       => $nota,
             'tipo_nota'  => 'note',
             'utente_upd' => $user['usr_id'],
         ], 'id=%i AND id_issue=%i', $noteId, $parentId);
+        return true;
     }
 
     /**

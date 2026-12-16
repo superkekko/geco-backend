@@ -1252,6 +1252,25 @@ INSERT INTO `cron` (`job_key`, `descrizione`, `time_esecuzione`, `abilitato`, `s
 COMMIT;
 
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
+-- --------------------------------------------------------
+
+--
+-- Migrazioni del database (vedi sql/migrations/ e src/Support/Migrator.php).
+-- Questo schema è già aggiornato: tutte le migrazioni risultano applicate.
+-- Ogni nuova migrazione va aggiunta qui sotto E come file in sql/migrations/.
+--
+
+CREATE TABLE IF NOT EXISTS `schema_migrations` (
+  `name` varchar(190) NOT NULL,
+  `applied_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT IGNORE INTO `schema_migrations` (`name`) VALUES
+('0001_project_avanzamento_id_invoice'),
+('0002_company_bic_banca'),
+('0003_backfill_avanzamento_id_invoice');
+
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

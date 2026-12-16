@@ -211,9 +211,12 @@ This is the short version; the full go-live checklist is in `GO-LIVE.md`.
 1. Back up the database and the `data/upload` folder.
 2. Replace the backend files (without touching `.env`, `data/`, `var/`) and
    run `composer install --no-dev --optimize-autoloader`.
-3. Apply any schema changes shipped with the release: if the release notes
-   mention them, run the matching `sql/upgrade-*.sql` script (see
-   [DEVELOPMENT.md](DEVELOPMENT.md)).
+3. Database changes are applied **automatically** on the first request after the
+   update (`sql/migrations/`, recorded in the `schema_migrations` table). You can
+   also run them yourself with `php bin/migrate.php` (`--status` lists applied
+   and pending ones), or set `AUTO_MIGRATE=0` in `.env` to disable the automatic
+   run. If a migration fails, requests get a clear `503` and the details are in
+   `var/log`; fix the cause and retry.
 4. Replace the frontend files. If users still see the old version, clear the
    browser cache (Ctrl+F5).
 5. If you enabled `APP_ENV=production` and changed dependencies, empty

@@ -46,7 +46,7 @@ Browser ──► geco-fe (static files, Vue 3)
 | `src/Middleware` | `CorsMiddleware`, `LocaleMiddleware`, `JsonBodyParserMiddleware`, `JwtMiddleware`, `JsonErrorHandler` |
 | `src/Mail`, `src/Support` | SMTP client; utilities (`CronExpression`, `I18n`) |
 | `bin/` | Command-line scripts: `cron-master.php` and jobs, seeds |
-| `sql/` | `00-fresh-install.sql` (full schema) and upgrade scripts |
+| `sql/` | `00-fresh-install.sql` (full schema) and `migrations/` (updates for existing databases) |
 | `resources/mail-templates` | HTML email templates (Italian in the root, English in `en/`) |
 | `resources/lang/en.php` | Italian → English translation catalog of outgoing messages |
 | `tests/` | `tests/security` (end-to-end, needs a test DB) and `tests/i18n` (translator, no DB) |
@@ -203,23 +203,27 @@ nothing. Also update `USER_ROLES` in `js/api/users.js` and the `roles` lists of
 
 ### Changing the database schema
 
-There are no migrations. For every change:
+Schema changes go through migrations (`src/Support/Migrator.php`). For every change:
 
-1. Write a small SQL script in `sql/` (e.g. `upgrade-YYYY_MM-description.sql`)
-   to run on existing databases, **idempotent** where possible
-   (`IF NOT EXISTS`, `INSERT IGNORE`).
-2. Apply the same change to `sql/00-fresh-install.sql`, so new
+1. Add a file `sql/migrations/NNNN_description.sql` (next number, applied in
+   order), **idempotent** (`ADD COLUMN IF NOT EXISTS`, `ADD KEY IF NOT EXISTS`,
+   `CREATE TABLE IF NOT EXISTS`, `INSERT IGNORE`). Statements end with `;` at the
+   end of a line; `--` comments are allowed. "Already exists" errors are ignored.
+2. Apply the same change to `sql/00-fresh-install.sql` **and** add the migration
+   name to the `INSERT IGNORE INTO schema_migrations` list at the end, so new
    installations start already up to date.
-3. Mention the script in `INSTALL.md` (section «Upgrading an existing
-   installation»).
+3. Existing installations get it on the first request after the update (or with
+   `php bin/migrate.php`). Add a check to `tests/migrations/test_migrations.php`
+   if the migration moves data.
+4. Mention it in the release notes.
 
 ### Adding a cron job
 
 1. Write the logic in a service.
 2. Add an entry to `CronService::jobRegistry()` and the summary text
    in the outcome `match`.
-3. Register the job in the table: `INSERT` in `00-fresh-install.sql` **and** in the
-   upgrade script.
+3. Register the job in the table: `INSERT` in `00-fresh-install.sql` **and** in a
+   migration.
 4. Update the jobs table in `INSTALL.md`.
 
 ### Adding an email
@@ -278,7 +282,6 @@ for f in $(find js -name '*.js'); do node --check "$f"; done
 | Automated tests | End-to-end security tests (`tests/security`) and translator tests (`tests/i18n`) exist; PHPUnit unit tests are missing | Start from `AccessService`, `CronExpression`, `AuthService` |
 | Unused dependency | `respect/validation` is in `composer.json` but not used | `composer remove respect/validation` |
 | Frontend from CDN | Vue and Vue Router come from `unpkg.com` with a floating version (`vue@3`) and Tailwind from the development CDN | Pin versions (e.g. `vue@3.5.x`) or copy the files locally; consider a build for Tailwind |
-| Schema without migrations | See section 5 | Introduce a migration runner when changes become frequent |
 | Permissions in the JWT | Role and company are in the token | Acceptable with 8-hour tokens; shorten the lifetime if faster revocation is needed |
 | Cron | No ranges (`1-5`) | Extend `CronExpression` if needed |
 | Duplicated roles | Role/menu lists are in `AccessService`, `AppShell.js` and `roles.js` | Expose the user's permissions from the API and use them in the frontend |

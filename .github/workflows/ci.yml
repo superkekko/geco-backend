@@ -80,6 +80,12 @@ jobs:
           CLIENT_IP_HEADER=
           MAX_UPLOAD_MB=5
           ENVEOF
+      - name: Test delle migrazioni del database
+        env:
+          DB_HOST: 127.0.0.1
+          DB_USER: root
+          DB_PASSWORD: root
+        run: php tests/migrations/test_migrations.php
       - name: Test di sicurezza
         env:
           GECO_TEST_DB_OK: '1'

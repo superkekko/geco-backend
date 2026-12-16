@@ -153,7 +153,9 @@ class IssueController extends BaseController
         if (empty($body['note_id']) || empty($body['nota'])) {
             return $this->badRequest($response, 'note_id e nota sono obbligatori');
         }
-        $this->issueService->editNote($parentId, (int)$body['note_id'], $body['nota'], $user);
+        if (!$this->issueService->editNote($parentId, (int)$body['note_id'], $body['nota'], $user)) {
+            return $this->forbidden($response, 'Puoi modificare solo le note che hai inserito');
+        }
         return $this->ok($response, ['message' => 'Nota aggiornata']);
     }
 
