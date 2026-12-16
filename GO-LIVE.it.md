@@ -30,7 +30,7 @@ L'archivio ricevuto per l'audit conteneva un `.env` reale, `var/log/app.log` e
 
 ## 3. Database
 
-- [ ] Database creato da `sql/00-fresh-install.sql` (gli eventuali `sql/upgrade-*.sql` servono solo per aggiornare un'installazione esistente)
+- [ ] Database creato da `sql/00-fresh-install.sql` (gli aggiornamenti delle installazioni esistenti sono applicati dalle migrazioni automatiche)
 - [ ] Utente applicativo con soli privilegi su schema `geco` (SELECT/INSERT/UPDATE/DELETE; niente DROP/ALTER/FILE/SUPER)
 - [ ] Database non raggiungibile da Internet (porta 3306 non esposta)
 - [ ] Backup automatico di database **e** `data/upload`, e **prova di ripristino** fatta almeno una volta

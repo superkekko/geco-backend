@@ -8,6 +8,7 @@ declare(strict_types=1);
 return [
     'exact' => [
         'Puoi eliminare solo le note che hai inserito' => 'You can only delete the notes you added',
+    'Puoi modificare solo le note che hai inserito' => 'You can only edit the notes you added',
         'Token mancante' => 'Missing token',
         'Almeno un carattere speciale' => 'At least one special character',
         'Almeno un numero' => 'At least one number',

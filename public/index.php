@@ -42,6 +42,24 @@ $dependencies($containerBuilder);
 
 $container = $containerBuilder->build();
 
+// Migrazioni del database: al primo accesso dopo un aggiornamento applica quelle
+// mancanti (sql/migrations/). Disattivabile con AUTO_MIGRATE=0 (poi: php bin/migrate.php).
+if (($_ENV['AUTO_MIGRATE'] ?? '1') !== '0') {
+    try {
+        (new \Geco\Support\Migrator($container->get(MeekroDB::class), __DIR__ . '/../sql/migrations'))->run();
+    } catch (\Throwable $e) {
+        error_log('GECO: aggiornamento del database non riuscito: ' . $e->getMessage());
+        http_response_code(503);
+        header('Content-Type: application/json');
+        header('Retry-After: 30');
+        $en = stripos($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '', 'en') === 0;
+        echo json_encode(['error' => $en
+            ? 'Database update failed: check the server log'
+            : 'Aggiornamento del database non riuscito: controllare il log del server']);
+        exit;
+    }
+}
+
 // Crea l'app con il container
 AppFactory::setContainer($container);
 $app = AppFactory::create();

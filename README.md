@@ -30,6 +30,7 @@ To try it locally: `php -S localhost:8080 -t public public/index.php`.
 | `APP_ENV` | `development` or `production`. In production errors are not displayed and the DI container is compiled |
 | `APP_URL` | Public URL **of the frontend** (https, no trailing slash): used for the links in emails |
 | `DB_HOST` `DB_PORT` `DB_NAME` `DB_USER` `DB_PASSWORD` | Database connection |
+| `AUTO_MIGRATE` | `1` (default): database migrations run automatically on the first request after an update; `0`: only with `php bin/migrate.php` |
 | `JWT_SECRET` | At least 32 random characters (`openssl rand -hex 32`); in production the app refuses to start with a weak value |
 | `JWT_EXPIRY_HOURS` `JWT_REFRESH_DAYS` | Lifetime of access and refresh tokens |
 | `CORS_ORIGINS` | Allowed frontend origins, comma-separated |

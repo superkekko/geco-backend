@@ -276,7 +276,9 @@ db("DELETE FROM invoice WHERE company_id IN (SELECT id FROM company WHERE name='
 c,b=call('PUT','/tasks/4',{'action':'add-note','nota':'nota-mia'},TA); nm=db("SELECT id FROM task_note WHERE nota='nota-mia'")
 db(f"UPDATE task_note SET utente_ins='qualcun-altro' WHERE id={nm}")
 c,b=call('PUT','/tasks/4',{'action':'delete-note','note_id':int(nm)},TA); check('nota di un altro utente: eliminazione rifiutata (403)', c==403 and db(f"SELECT COUNT(*) FROM task_note WHERE id={nm}")=='1',(c,b))
+c,b=call('PUT','/tasks/4',{'action':'edit-note','note_id':int(nm),'nota':'modificata-da-altri'},TA); check('nota di un altro utente: modifica rifiutata (403)', c==403 and db(f"SELECT nota FROM task_note WHERE id={nm}")=='nota-mia',(c,b))
 db(f"UPDATE task_note SET utente_ins='admin-demo' WHERE id={nm}")
+c,b=call('PUT','/tasks/4',{'action':'edit-note','note_id':int(nm),'nota':'nota-mia-modificata'},TA); check('nota propria: modifica consentita', c==200 and db(f"SELECT nota FROM task_note WHERE id={nm}")=='nota-mia-modificata',(c,b))
 c,b=call('PUT','/tasks/4',{'action':'delete-note','note_id':int(nm)},TA); check('nota propria: eliminazione consentita', c in (200,204) and db(f"SELECT COUNT(*) FROM task_note WHERE id={nm}")=='0',(c,b))
 
 # --- Fatture SaaS (company_id=0, client_id = id company) non compaiono nel cliente con lo stesso id
