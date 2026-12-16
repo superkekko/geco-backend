@@ -23,13 +23,13 @@ class InvoicePdfService
     private const TEXTS = [
         'it' => [
             'vat' => 'P.IVA', 'tax_code' => 'CF', 'issue_date' => 'Data emissione', 'due_date' => 'Data scadenza',
-            'terms' => 'Condizioni', 'code' => 'Codice', 'description' => 'Descrizione', 'rate' => 'Aliquota',
+            'terms' => 'Condizioni', 'iban' => 'IBAN', 'bic' => 'BIC/SWIFT', 'bank' => 'Banca', 'code' => 'Codice', 'description' => 'Descrizione', 'rate' => 'Aliquota',
             'net' => 'Imponibile', 'discount' => 'Sconto', 'pension_fund' => 'Cassa previdenziale', 'tax' => 'Imposta',
             'total' => 'Totale', 'file_prefix' => 'fattura_',
         ],
         'en' => [
             'vat' => 'VAT no.', 'tax_code' => 'Tax code', 'issue_date' => 'Issue date', 'due_date' => 'Due date',
-            'terms' => 'Payment terms', 'code' => 'Code', 'description' => 'Description', 'rate' => 'Rate',
+            'terms' => 'Payment terms', 'iban' => 'IBAN / Account no.', 'bic' => 'BIC/SWIFT', 'bank' => 'Bank', 'code' => 'Code', 'description' => 'Description', 'rate' => 'Rate',
             'net' => 'Net amount', 'discount' => 'Discount', 'pension_fund' => 'Pension fund contribution', 'tax' => 'Tax',
             'total' => 'Total', 'file_prefix' => 'invoice_',
         ],
@@ -177,7 +177,8 @@ class InvoicePdfService
         $html .= "<table id='billship'><tr>";
         $html .= "<td>" . $this->tx('issue_date') . ": " . $this->formatDate($invoice['data_emissione']) . "<br>";
         $html .= $this->tx('due_date') . ": " . $this->formatDate($invoice['data_scadenza']) . "</td>";
-        $html .= "<td class='right'>" . $this->tx('terms') . ": " . $this->esc($this->paymentTerms($invoice['cond_pagamento'])) . "</td>";
+        $html .= "<td class='right'>" . $this->tx('terms') . ": " . $this->esc($this->paymentTerms($invoice['cond_pagamento']))
+            . $this->bankDetailsHtml($invoice) . "</td>";
         $html .= "</tr></table>";
 
         $hasSconto = array_sum(array_column($rows, 'sconto')) > 0;
@@ -222,6 +223,29 @@ class InvoicePdfService
     private function docType(string $tipoDoc): string
     {
         return $this->lang === 'en' ? (self::DOC_TYPES_EN[$tipoDoc] ?? $tipoDoc) : $tipoDoc;
+    }
+
+    /**
+     * Con metodo di pagamento MP05 (bonifico) sotto le condizioni vengono riportati
+     * i dati bancari configurati nella company (IBAN, BIC/SWIFT, banca), se presenti.
+     */
+    private function bankDetailsHtml(array $invoice): string
+    {
+        if (($invoice['cond_pagamento'] ?? '') !== 'MP05') {
+            return '';
+        }
+        $bank = $this->db->queryFirstRow('SELECT iban, bic, banca FROM company WHERE id = %i', $invoice['company_id']);
+        if (!$bank || empty($bank['iban'])) {
+            return '';
+        }
+        $lines = ["<strong>" . $this->tx('iban') . ":</strong> " . $this->esc($bank['iban'])];
+        if (!empty($bank['bic'])) {
+            $lines[] = $this->tx('bic') . ": " . $this->esc($bank['bic']);
+        }
+        if (!empty($bank['banca'])) {
+            $lines[] = $this->tx('bank') . ": " . $this->esc($bank['banca']);
+        }
+        return '<br>' . implode('<br>', $lines);
     }
 
     private function paymentTerms(string $cond): string

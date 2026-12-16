@@ -50,17 +50,21 @@ class ProjectForecastService
     }
 
     // Totali per la card "Previsionale" di ProjectService::getEconomics().
-    public function totalsForProject(int $projectId): array
+    // Con $upTo (Y-m-d) considera solo le voci con data fino a quel giorno incluso
+    // (es. fine anno corrente per il margine EoY).
+    public function totalsForProject(int $projectId, ?string $upTo = null): array
     {
+        $dateSql = $upTo !== null ? ' AND data <= %s' : '';
+        $extra   = $upTo !== null ? [$upTo] : [];
         $ricavo = (float) $this->db->queryFirstField(
             "SELECT COALESCE(SUM(importo),0) FROM project_avanzamento
-             WHERE id_progetto = %i AND tipologia = 'ricavi'",
-            $projectId
+             WHERE id_progetto = %i AND tipologia = 'ricavi'" . $dateSql,
+            $projectId, ...$extra
         );
         $costo = (float) $this->db->queryFirstField(
             "SELECT COALESCE(SUM(importo),0) FROM project_avanzamento
-             WHERE id_progetto = %i AND tipologia = 'costi' AND rapportino = 0",
-            $projectId
+             WHERE id_progetto = %i AND tipologia = 'costi' AND rapportino = 0" . $dateSql,
+            $projectId, ...$extra
         );
 
         // I costi (previsionali come quelli veri) sono salvati con importo

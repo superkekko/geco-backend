@@ -115,7 +115,9 @@ class CompanyService
                 'regime_fiscale' => $data['regime_fiscale'] ?? 'RF01',
                 'lingua'         => $data['lingua'] ?? 'it',
                 'valuta'         => $data['valuta'] ?? 'EUR',
-                'iban'           => $this->nullableStr($data['iban'] ?? null),
+                'iban'           => $this->normalizeIban($data['iban'] ?? null, $data['lingua'] ?? 'it'),
+                'bic'            => $this->nullableStr(isset($data['bic']) ? strtoupper(str_replace(' ', '', (string) $data['bic'])) : null),
+                'banca'          => $this->nullableStr($data['banca'] ?? null),
                 'tipo_pagamento' => $data['tipo_pagamento'] ?? 'MP05',
                 'forecast_purge_day' => (int)($data['forecast_purge_day'] ?? 10),
                 'cassaprevidenziale' => $this->nullableStr($data['cassaprevidenziale'] ?? null),
@@ -174,6 +176,7 @@ class CompanyService
     // ---------------------------------------------------------------
     public function update(int $id, array $data, array $user): ?array
     {
+        $currentLingua = (string) ($this->db->queryFirstField('SELECT lingua FROM company WHERE id = %i', $id) ?: 'it');
         $fields = array_filter([
             'name'      => $data['name']      ?? null,
             'piva'      => $data['piva']      ?? null,
@@ -188,7 +191,9 @@ class CompanyService
             'regime_fiscale'     => $data['regime_fiscale']     ?? null,
             'lingua'             => $data['lingua']             ?? null,
             'valuta'             => $data['valuta']             ?? null,
-            'iban'               => isset($data['iban']) ? $this->nullableStr($data['iban']) : null,
+            'iban'               => isset($data['iban']) ? $this->normalizeIban($data['iban'], $data['lingua'] ?? $currentLingua) : null,
+            'bic'                => isset($data['bic']) ? $this->nullableStr(strtoupper(str_replace(' ', '', (string) $data['bic']))) : null,
+            'banca'              => isset($data['banca']) ? $this->nullableStr($data['banca']) : null,
             'tipo_pagamento'     => $data['tipo_pagamento']     ?? null,
             'forecast_purge_day' => isset($data['forecast_purge_day']) ? (int)$data['forecast_purge_day'] : null,
             'cassaprevidenziale' => isset($data['cassaprevidenziale']) ? $this->nullableStr($data['cassaprevidenziale']) : null,
@@ -199,6 +204,13 @@ class CompanyService
             'spazio'    => isset($data['spazio'])  ? $this->toFloat($data['spazio'])  : null,
             'seats'     => isset($data['seats']) ? (int)$data['seats'] : null,
         ], fn($v) => $v !== null);
+
+        // Dati bancari: un campo inviato vuoto viene svuotato (il filtro sopra scarta i null)
+        foreach (['iban', 'bic', 'banca'] as $bankField) {
+            if (array_key_exists($bankField, $data) && trim((string) $data[$bankField]) === '') {
+                $fields[$bankField] = null;
+            }
+        }
 
         if (!empty($fields)) {
             $fields['utente_upd'] = $user['usr_id'];
@@ -249,6 +261,20 @@ class CompanyService
                     $errors[] = "Il campo '$field' è obbligatorio per le company in lingua italiana";
                 }
             }
+        }
+
+        // Dati bancari: IBAN valido per le company italiane; per le estere basta un numero di conto plausibile
+        if (isset($data['iban']) && trim((string) $data['iban']) !== '') {
+            $iban = (string) $data['iban'];
+            if ($lingua === 'it' && !self::isValidIban($iban)) {
+                $errors[] = 'IBAN non valido';
+            } elseif ($lingua !== 'it' && !preg_match('/^[A-Za-z0-9 \-]{4,40}$/', trim($iban))) {
+                $errors[] = 'IBAN o numero di conto non valido';
+            }
+        }
+        if (isset($data['bic']) && trim((string) $data['bic']) !== ''
+            && !preg_match('/^[A-Za-z]{6}[A-Za-z0-9]{2}([A-Za-z0-9]{3})?$/', str_replace(' ', '', (string) $data['bic']))) {
+            $errors[] = 'BIC/SWIFT non valido';
         }
 
         if (!empty($data['reference_mail']) && !filter_var($data['reference_mail'], FILTER_VALIDATE_EMAIL)) {
@@ -412,6 +438,38 @@ class CompanyService
         }
 
         return ['generated' => count($generated), 'companies' => $generated, 'skipped' => $skipped];
+    }
+
+    /**
+     * Company italiane: IBAN senza spazi e in maiuscolo. Company estere: l'IBAN
+     * o il numero di conto così come inserito (solo spazi ai bordi tolti).
+     */
+    private function normalizeIban(mixed $v, string $lingua): ?string
+    {
+        $v = $this->nullableStr($v);
+        if ($v === null) {
+            return null;
+        }
+        return $lingua === 'it' ? strtoupper(preg_replace('/\s+/', '', $v)) : trim($v);
+    }
+
+    /** Controllo formale dell'IBAN (formato + cifre di controllo mod 97, ISO 13616). */
+    public static function isValidIban(string $iban): bool
+    {
+        $iban = strtoupper(preg_replace('/\s+/', '', $iban));
+        if (!preg_match('/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/', $iban)) {
+            return false;
+        }
+        $rearranged = substr($iban, 4) . substr($iban, 0, 4);
+        $numeric = '';
+        foreach (str_split($rearranged) as $ch) {
+            $numeric .= ctype_alpha($ch) ? (string) (ord($ch) - 55) : $ch;
+        }
+        $rest = 0;
+        foreach (str_split($numeric, 7) as $chunk) {
+            $rest = (int) ($rest . $chunk) % 97;
+        }
+        return $rest === 1;
     }
 
     private function nullableStr(mixed $v): ?string

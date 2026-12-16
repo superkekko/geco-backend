@@ -253,6 +253,19 @@ if newinv:
     c,b=call('GET',f'/invoices/{newinv}/pdf',token=TA); open('/tmp/_inv_en.pdf','wb').write(b if isinstance(b,bytes) else b'')
     txt=subprocess.run(['pdftotext','-layout','/tmp/_inv_en.pdf','-'],capture_output=True,text=True).stdout
     check('fattura emessa en: PDF resta in inglese e in USD dopo il ritorno a it', c==200 and 'Invoice' in txt and 'Issue date' in txt, txt[:100])
+    # Dati bancari: validazione, normalizzazione e stampa nel PDF (solo con MP05)
+    c,b=call('PUT','/companies/1',{'iban':'IT60X0542811101000000123457'},TA); check('IBAN con cifre di controllo errate rifiutato (it)',c==400,(c,b))
+    c,b=call('PUT','/companies/1',{'iban':'it60 X054 2811 1010 0000 0123 456','bic':'BCITITMM','banca':'Banca Test'},TA); check('IBAN valido accettato e normalizzato (senza spazi, maiuscolo)', c==200 and db("SELECT iban FROM company WHERE id=1")=='IT60X0542811101000000123456' and db("SELECT banca FROM company WHERE id=1")=='Banca Test',(c,b))
+    c,b=call('PUT','/companies/1',{'bic':'XX'},TA); check('BIC non valido rifiutato',c==400,(c,b))
+    c,b=call('GET',f'/invoices/{newinv}/pdf',token=TA); open('/tmp/_inv_en.pdf','wb').write(b if isinstance(b,bytes) else b'')
+    txt=subprocess.run(['pdftotext','-layout','/tmp/_inv_en.pdf','-'],capture_output=True,text=True).stdout
+    check('PDF con MP05: IBAN, BIC e banca sotto le condizioni (in inglese)', 'IT60X0542811101000000123456' in txt and 'BCITITMM' in txt and 'Banca Test' in txt and 'Account no.' in txt, txt[:300])
+    db(f"UPDATE invoice SET cond_pagamento='MP08' WHERE id={newinv}")
+    c,b=call('GET',f'/invoices/{newinv}/pdf',token=TA); open('/tmp/_inv_en.pdf','wb').write(b if isinstance(b,bytes) else b'')
+    txt=subprocess.run(['pdftotext','-layout','/tmp/_inv_en.pdf','-'],capture_output=True,text=True).stdout
+    check('PDF con metodo diverso da MP05: nessun IBAN', 'IT60X0542811101000000123456' not in txt, txt[:200])
+    c,b=call('GET',f'/invoices/{inv1}/xml',token=TA); check('XML con IBAN e istituto finanziario', c==200 and (b if isinstance(b,bytes) else str(b).encode()).count(b'IT60X0542811101000000123456')==1 and b'Banca Test' in (b if isinstance(b,bytes) else str(b).encode()),(c,str(b)[:80]))
+    c,b=call('PUT','/companies/1',{'iban':'','bic':'','banca':''},TA); check('dati bancari svuotabili', c==200 and db("SELECT CONCAT(IFNULL(iban,'-'),IFNULL(bic,'-'),IFNULL(banca,'-')) FROM company WHERE id=1")=='---',(c,b))
     db(f"DELETE FROM invoice_detail WHERE invoice_id={newinv}"); db(f"DELETE FROM invoice WHERE id={newinv}")
 c,b=call('POST','/companies',{'name':'ACME Inc','reference_mail':'a@example.test','reference_user':'acme-admin','reference_name':'Ann'},TS); check('nuova company it senza P.IVA/PEC rifiutata',c==400,(c,b))
 c,b=call('POST','/companies',{'name':'ACME Inc','lingua':'en','valuta':'USD','reference_mail':'a@example.test','reference_user':'acme-admin','reference_name':'Ann','stato':'Attiva','importo':0,'sconto':0,'spazio':0,'seats':1},TS); check('nuova company en senza P.IVA/PEC accettata',c==201 and db("SELECT CONCAT(lingua,valuta) FROM company WHERE name='ACME Inc'")=='enUSD',(c,str(b)[:150]))
@@ -295,6 +308,21 @@ c,b=call('GET','/invoices?exclude_closed=1&per_page=100',token=TA); sts={r['stat
 check('fatture: exclude_closed nasconde annullate e pagate', c==200 and not ({'annullata','pagata'} & sts),(c,sts))
 c,b=call('GET','/invoices?exclude_closed=1&status=pagata&per_page=100',token=TA)
 check('fatture: exclude_closed ignorato se lo stato è scelto', c==200 and all(r['status']=='pagata' for r in b.get('data',[])),(c,))
+
+# --- Economics di progetto: margini budget / consolidato / EoY / EoP
+import datetime
+yr=datetime.date.today().year
+pj=int(db("SELECT id FROM project WHERE company_id=1 LIMIT 1"))
+c,b0=call('GET',f'/projects/{pj}/economics',token=TA)
+db(f"INSERT INTO project_avanzamento (id_progetto,codice,voce,tipologia,rapportino,data,importo,utente_ins,utente_upd) VALUES ({pj},'F','fc-ricavo-eoy','ricavi',0,'{yr}-12-31',1000,'t','t'),({pj},'F','fc-costo-eoy','costi',0,'{yr}-12-31',-200,'t','t'),({pj},'F','fc-ricavo-dopo','ricavi',0,'{yr+1}-01-15',500,'t','t')")
+c,b=call('GET',f'/projects/{pj}/economics',token=TA)
+d=b.get('data',b) if isinstance(b,dict) else {}; d0=b0.get('data',b0) if isinstance(b0,dict) else {}
+check('economics: margine budget = bc_ricavo - bc_costo', c==200 and abs(d['margine_budget']-(d['bc_ricavo']-d['bc_costo']))<0.01,(c,str(d)[:200]))
+check('economics: margine consolidato = ricavo - costo', abs(d['margine_consolidato']-(d['ricavo']-d['costo']))<0.01,(d.get('margine_consolidato'),))
+check('economics: EoY include solo il previsionale entro il 31/12', abs((d['margine_eoy']-d['margine_consolidato'])-800)<0.01,(d.get('margine_eoy'),d.get('margine_consolidato')))
+check('economics: EoP include tutto il previsionale', abs((d['margine_eop']-d['margine_consolidato'])-1300)<0.01,(d.get('margine_eop'),))
+check('economics: margine_previsionale invariato (= EoP)', abs(d['margine_previsionale']-d['margine_eop'])<0.01)
+db("DELETE FROM project_avanzamento WHERE voce LIKE 'fc-%'")
 
 # --- Rate limit per IP (in fondo: dopo questo l'IP resta limitato)
 db("TRUNCATE login_attempt")
