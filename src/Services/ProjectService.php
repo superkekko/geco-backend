@@ -53,7 +53,7 @@ class ProjectService
 
         $rows = $this->db->query(
             "SELECT
-                p.id, p.codice, p.nome, p.tipologia, p.stato,
+                p.id, p.client_id, p.codice, p.nome, p.tipologia, p.stato,
                 p.data_apertura, p.data_chiusura, p.avanzamento, p.colore,
                 c.intestazione AS cliente
              FROM project p
