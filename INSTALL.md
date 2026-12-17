@@ -115,11 +115,16 @@ is idempotent: it refuses to run again if a SuperAdmin already exists.
 
 ## 5. Frontend
 
-1. Copy the contents of `geco-fe` to the web server.
-2. In `js/config.js` set `API_BASE_URL` to the public URL of the API
-   (it must end with `/api`, e.g. `https://api.mydomain.com/api`).
-3. Check that the address users open the frontend at is
-   **identical** to `CORS_ORIGINS` (and to `APP_URL`) in the backend's `.env`.
+```
+cd geco-fe
+cp js/config.js.example js/config.js
+```
+### `config.js` file variables
+
+| Variable | Meaning |
+|----------|---------|
+| `API_BASE_URL` | public URL of the API (it must end with `/api`, e.g. `https://api.mydomain.com/api`). Check that the address users open the frontend at is
+   **identical** to `CORS_ORIGINS` (and to `APP_URL`) in the backend's `.env`. |
 
 The frontend uses `#` navigation (e.g. `https://…/#/projects`): it does not
 require any rewrite rule on the web server.
