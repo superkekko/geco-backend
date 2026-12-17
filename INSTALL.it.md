@@ -18,7 +18,7 @@ GECO è composto da due parti indipendenti:
 
 **Server backend**
 
-- PHP **8.2 o superiore** con le estensioni `pdo_mysql`, `mbstring` e `gd`
+- PHP **8.2 o superiore** con le estensioni `pdo_mysql`, `mbstring`, `zip` e `gd`
   (la `gd` serve per il ritaglio degli avatar).
 - `allow_url_fopen` attivo e accesso in uscita a `date.nager.at`: il
   calendario delle festività, usato dai timesheet, viene scaricato da lì e
@@ -115,11 +115,15 @@ altrimenti il link viene **stampato a terminale** (valido 24 ore). Il comando
 
 ## 5. Frontend
 
-1. Copia il contenuto di `geco-fe` sul web server.
-2. In `js/config.js` imposta `API_BASE_URL` con l'URL pubblico delle API
-   (deve terminare con `/api`, es. `https://api.miodominio.it/api`).
-3. Verifica che l'indirizzo con cui gli utenti aprono il frontend sia
-   **identico** a `CORS_ORIGINS` (e a `APP_URL`) nel `.env` del backend.
+```
+cd geco-fe
+cp js/config.js.example js/config.js
+```
+### va riabili del fileconfig.js
+
+| Variabile | Significato |
+|----------|---------|
+| `API_BASE_URL` | URL pubblico delle API (deve terminare con `/api`, es. `https://api.miodominio.it/api`). Verifica che l'indirizzo con cui gli utenti aprono il frontend sia **identico** a `CORS_ORIGINS` (e a `APP_URL`) nel `.env` del backend. |
 
 Il frontend usa la navigazione con `#` (es. `https://…/#/projects`): non
 richiede alcuna regola di rewrite sul web server.
