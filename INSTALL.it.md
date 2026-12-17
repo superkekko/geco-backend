@@ -119,7 +119,7 @@ altrimenti il link viene **stampato a terminale** (valido 24 ore). Il comando
 cd geco-fe
 cp js/config.js.example js/config.js
 ```
-### va riabili del fileconfig.js
+### va riabili del `fileconfig.js`
 
 | Variabile | Significato |
 |----------|---------|
