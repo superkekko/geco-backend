@@ -222,7 +222,7 @@ This is the short version; the full go-live checklist is in `GO-LIVE.md`.
    and pending ones), or set `AUTO_MIGRATE=0` in `.env` to disable the automatic
    run. If a migration fails, requests get a clear `503` and the details are in
    `var/log`; fix the cause and retry.
-4. Replace the frontend files. If users still see the old version, clear the
+4. Replace the frontend files. Your `js/config.js` is not versioned (the repository only contains `js/config.js.example`): a git update does not overwrite it, but if you replace the folder by hand, keep it. If users still see the old version, clear the
    browser cache (Ctrl+F5).
 5. If you enabled `APP_ENV=production` and changed dependencies, empty
    `var/cache`.

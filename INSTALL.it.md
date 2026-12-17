@@ -119,7 +119,7 @@ altrimenti il link viene **stampato a terminale** (valido 24 ore). Il comando
 cd geco-fe
 cp js/config.js.example js/config.js
 ```
-### va riabili del `fileconfig.js`
+### Variabili del file `config.js`
 
 | Variabile | Significato |
 |----------|---------|
@@ -222,7 +222,7 @@ Questa è la versione breve; la checklist completa di go-live è in `GO-LIVE.it.
    automatica con `AUTO_MIGRATE=0` nel `.env`. Se una migrazione fallisce le
    richieste ricevono un `503` chiaro e i dettagli sono in `var/log`: risolvi la
    causa e riprova.
-4. Sostituisci i file del frontend. Se gli utenti vedono ancora la versione
+4. Sostituisci i file del frontend. Il tuo `js/config.js` non è versionato (nel repository c'è solo `js/config.js.example`): non viene sovrascritto da un aggiornamento via git, ma se sostituisci la cartella a mano conservalo. Se gli utenti vedono ancora la versione
    vecchia, svuota la cache del browser (Ctrl+F5).
 5. Se hai attivato `APP_ENV=production` e cambiato le dipendenze, svuota
    `var/cache`.
