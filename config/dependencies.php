@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use DI\ContainerBuilder;
-use Geco\Services\{AccessService,AuthService,ClientService,CompanyService,CronService,DashboardService,EmployeeService,AuditService,EventService,ExportService,FileService,HolidayService,ImportService,InvoiceService,InvoicePdfService,InvoiceXmlService,IssueService,MailService,ProjectForecastService,ProjectService,QuotationService,ScheduleService,TaskService,TimesheetService,TimesheetExportService,UserService};
-use Geco\Controllers\{AuditController,AuthController,ClientController,CompanyController,CronController,DashboardController,EmployeeController,ExportImportController,FileController,InvoiceController,IssueController,NotificationController,ProjectController,QuotationController,ScheduleController,TaskController,TimesheetController,UserController};
+use Geco\Services\{AccessService,AuthService,ClientService,CompanyService,CronService,DashboardService,EmployeeService,AuditService,EventService,ExportService,FileService,HolidayService,ImportService,InvoiceService,InvoicePdfService,InvoiceXmlService,IssueService,MailService,ProjectForecastService,ProjectService,QuotationService,ScheduleService,StatusService,TaskService,TimesheetService,TimesheetExportService,UserService};
+use Geco\Controllers\{AuditController,AuthController,ClientController,CompanyController,CronController,DashboardController,EmployeeController,ExportImportController,FileController,InvoiceController,IssueController,NotificationController,ProjectController,QuotationController,ScheduleController,StatusController,TaskController,TimesheetController,UserController};
 use Monolog\Handler\RotatingFileHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -109,16 +109,17 @@ return function (ContainerBuilder $containerBuilder): void {
         AuthService::class     => fn(ContainerInterface $c) => new AuthService($c->get(MeekroDB::class), $c->get(LoggerInterface::class), $c->get('settings'), $c->get(MailService::class)),
         ProjectForecastService::class => fn(ContainerInterface $c) => new ProjectForecastService($c->get(MeekroDB::class)),
         ProjectService::class  => fn(ContainerInterface $c) => new ProjectService($c->get(MeekroDB::class), $c->get(AccessService::class), $c->get(ProjectForecastService::class)),
-        TaskService::class     => fn(ContainerInterface $c) => new TaskService($c->get(MeekroDB::class), $c->get(AccessService::class)),
-        IssueService::class    => fn(ContainerInterface $c) => new IssueService($c->get(MeekroDB::class), $c->get(AccessService::class)),
+        StatusService::class   => fn(ContainerInterface $c) => new StatusService($c->get(MeekroDB::class)),
+        TaskService::class     => fn(ContainerInterface $c) => new TaskService($c->get(MeekroDB::class), $c->get(AccessService::class), $c->get(StatusService::class)),
+        IssueService::class    => fn(ContainerInterface $c) => new IssueService($c->get(MeekroDB::class), $c->get(AccessService::class), $c->get(StatusService::class)),
         ClientService::class   => fn(ContainerInterface $c) => new ClientService($c->get(MeekroDB::class), $c->get(AccessService::class)),
         InvoiceService::class  => fn(ContainerInterface $c) => new InvoiceService($c->get(MeekroDB::class), $c->get(AccessService::class)),
         InvoicePdfService::class => fn(ContainerInterface $c) => new InvoicePdfService($c->get(MeekroDB::class)),
         InvoiceXmlService::class => fn(ContainerInterface $c) => new InvoiceXmlService($c->get(MeekroDB::class)),
         UserService::class     => fn(ContainerInterface $c) => new UserService($c->get(MeekroDB::class), $c->get(LoggerInterface::class), $c->get(MailService::class)),
-        DashboardService::class=> fn(ContainerInterface $c) => new DashboardService($c->get(MeekroDB::class), $c->get(AccessService::class)),
+        DashboardService::class=> fn(ContainerInterface $c) => new DashboardService($c->get(MeekroDB::class), $c->get(AccessService::class), $c->get(StatusService::class)),
         TimesheetService::class=> fn(ContainerInterface $c) => new TimesheetService($c->get(MeekroDB::class), $c->get(AccessService::class), $c->get(HolidayService::class)),
-        CompanyService::class  => fn(ContainerInterface $c) => new CompanyService($c->get(MeekroDB::class), $c->get(MailService::class), $c->get('settings')),
+        CompanyService::class  => fn(ContainerInterface $c) => new CompanyService($c->get(MeekroDB::class), $c->get(MailService::class), $c->get('settings'), $c->get(StatusService::class)),
         EmployeeService::class => fn(ContainerInterface $c) => new EmployeeService($c->get(MeekroDB::class), $c->get(AccessService::class)),
         ScheduleService::class => fn(ContainerInterface $c) => new ScheduleService($c->get(MeekroDB::class), $c->get(AccessService::class)),
         QuotationService::class=> fn(ContainerInterface $c) => new QuotationService($c->get(MeekroDB::class), $c->get(AccessService::class)),
@@ -129,6 +130,7 @@ return function (ContainerBuilder $containerBuilder): void {
 
         AuthController::class      => fn(ContainerInterface $c) => new AuthController($c->get(AuthService::class), $c->get(AuditService::class)),
         ProjectController::class   => fn(ContainerInterface $c) => new ProjectController($c->get(ProjectService::class), $c->get(ProjectForecastService::class), $c->get(AccessService::class), $c->get(EventService::class)),
+        StatusController::class    => fn(ContainerInterface $c) => new StatusController($c->get(StatusService::class), $c->get(AccessService::class)),
         TaskController::class      => fn(ContainerInterface $c) => new TaskController($c->get(TaskService::class), $c->get(AccessService::class), $c->get(EventService::class)),
         IssueController::class     => fn(ContainerInterface $c) => new IssueController($c->get(IssueService::class), $c->get(AccessService::class), $c->get(EventService::class)),
         TimesheetExportService::class => fn(ContainerInterface $c) => new TimesheetExportService($c->get(MeekroDB::class), $c->get(TimesheetService::class)),

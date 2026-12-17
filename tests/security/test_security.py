@@ -369,6 +369,37 @@ if other:
     c,b=call('PUT',f'/employees/{other}',{'action':'employee','usr_id':lk},TA); check('dipendente: utente già collegato rifiutato (update)', c==400 and db(f"SELECT COALESCE(usr_id,'') FROM employee WHERE id={other}")=='',(c,str(b)[:100]))
 db("DELETE FROM employee WHERE nominativo='Doppio Collegamento'")
 
+# --- Stati personalizzabili di task e issue (per company)
+c,b=call('GET','/statuses/task',token=TU); names=[x['nome'] for x in b] if c==200 else []
+check('stati: lettura per qualsiasi utente (default)', c==200 and names[:1]==['Da fare'] and sum(1 for x in b if x['finale'])==1,(c,str(b)[:100]))
+c,b=call('PUT','/statuses/task',{'items':[{'nome':'A'},{'nome':'B','finale':True}]},TU); check('stati: utente semplice non può modificare', c==403,(c,))
+c,b=call('GET','/statuses/foo',token=TA); check('stati: entità sconosciuta → 404', c==404,(c,))
+c,b=call('PUT','/statuses/task',{'items':[{'nome':'A'},{'nome':'B'}]},TA); check('stati: serve esattamente uno stato finale', c==400,(c,))
+c,b=call('PUT','/statuses/task',{'items':[{'nome':'A','finale':True},{'nome':'a'}]},TA); check('stati: nomi duplicati rifiutati', c==400,(c,))
+c,b=call('PUT','/statuses/task',{'items':[{'nome':'Solo','finale':True}]},TA); check('stati: almeno due stati', c==400,(c,))
+cur=call('GET','/statuses/task',token=TA)[1]; byname={x['nome']:x for x in cur}
+tk=call('POST','/tasks',{'nome':'st','id_progetto':pj},TA)[1]; tid=tk['id']
+check('stati: il nuovo task prende il primo stato', tk['stato']=='Da fare',(tk['stato'],))
+c,b=call('PUT',f'/tasks/{tid}',{'stato':'Inesistente'},TA); check('stati: stato non previsto rifiutato su task', c==400,(c,str(b)[:80]))
+new=[{'id':byname['Da fare']['id'],'nome':'Backlog'},{'id':byname['In corso']['id'],'nome':'In lavorazione'},{'nome':'In verifica'},{'id':byname['Completato']['id'],'nome':'Fatto','finale':True}]
+c,b=call('PUT','/statuses/task',{'items':new},TA); check('stati: rinomina/aggiunta/riordino', c==200 and [x['nome'] for x in b]==['Backlog','In lavorazione','In verifica','Fatto'],(c,str(b)[:150]))
+check('stati: la rinomina aggiorna i task esistenti', db(f"SELECT stato FROM task WHERE id={tid}")=='Backlog')
+c,b=call('PUT',f'/tasks/{tid}',{'stato':'Fatto'},TA); t2=call('GET',f'/tasks/{tid}',token=TA)[1]
+check('stati: stato finale personalizzato chiude il task', c==200 and int(t2['avanzamento'])==100 and t2['data_completamento'],(c,str(t2)[:100]))
+c,b=call('PUT',f'/tasks/{tid}',{'stato':'Da fare'},TA); check('stati: il vecchio nome non è più valido', c==400,(c,))
+c,b=call('GET','/tasks?exclude_closed=1',token=TA); ids=[x['id'] for x in b['data']] if c==200 else []
+check('stati: exclude_closed usa lo stato finale personalizzato', c==200 and tid not in ids,(c,))
+c,b=call('PUT','/statuses/task',{'items':[{'id':byname['Da fare']['id'],'nome':'Backlog'},{'id':byname['In corso']['id'],'nome':'In lavorazione','finale':True}]},TA)
+check('stati: stato in uso non eliminabile', c==400,(c,str(b)[:120]))
+c,b=call('GET','/statuses/task',token=TB); check('stati: un\'altra company non vede le modifiche', c==200 and [x['nome'] for x in b][:1]==['Da fare'],(c,str(b)[:80]))
+c,b=call('PUT','/statuses/task',{'items':[{'id':byname['Da fare']['id'],'nome':'Da fare'},{'id':byname['In corso']['id'],'nome':'In corso'},{'nome':'x','finale':False},{'id':byname['Completato']['id'],'nome':'Completato','finale':True}]},TB)
+check('stati: id di un\'altra company rifiutato', c==400,(c,str(b)[:100]))
+db(f"DELETE FROM task WHERE id={tid}")
+c,b=call('PUT','/statuses/task',{'items':[{'id':byname['Da fare']['id'],'nome':'Da fare'},{'id':byname['In corso']['id'],'nome':'In corso'},{'id':byname['Completato']['id'],'nome':'Completato','finale':True}]},TA)
+check('stati: ripristino dei default (elimina quelli inutilizzati)', c==200 and [x['nome'] for x in b]==['Da fare','In corso','Completato'],(c,str(b)[:120]))
+iss=call('POST','/issues',{'nome':'si','id_progetto':pj},TA)[1]; check('stati: la nuova issue prende il primo stato', iss.get('stato')=='Aperta',(str(iss)[:80],))
+db(f"DELETE FROM issue WHERE id={iss['id']}")
+
 # --- Rate limit per IP (in fondo: dopo questo l'IP resta limitato)
 db("TRUNCATE login_attempt")
 codes=[call('POST','/auth/login',{'username':f'ignoto{i}','password':'x'})[0] for i in range(22)]

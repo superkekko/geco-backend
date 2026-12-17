@@ -1266,11 +1266,24 @@ CREATE TABLE IF NOT EXISTS `schema_migrations` (
   PRIMARY KEY (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Stati personalizzabili di task e issue (per company)
+CREATE TABLE IF NOT EXISTS `company_status` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `company_id` int(11) NOT NULL,
+  `entity` varchar(10) NOT NULL,
+  `nome` varchar(60) NOT NULL,
+  `posizione` int(11) NOT NULL DEFAULT 0,
+  `finale` tinyint(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_company_status` (`company_id`,`entity`,`nome`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 INSERT IGNORE INTO `schema_migrations` (`name`) VALUES
 ('0001_project_avanzamento_id_invoice'),
 ('0002_company_bic_banca'),
 ('0003_backfill_avanzamento_id_invoice'),
-('0004_invoice_tipo_doc_codes');
+('0004_invoice_tipo_doc_codes'),
+('0005_company_status');
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;

@@ -43,7 +43,7 @@ class IssueController extends BaseController
             return $this->forbidden($response);
         }
         $body   = $request->getParsedBody() ?? [];
-        $errors = $this->issueService->validate($body);
+        $errors = $this->issueService->validate($body, companyId: (int) $user['company_id']);
         if (!empty($errors)) {
             return $this->badRequest($response, 'Dati non validi', $errors);
         }
@@ -115,7 +115,7 @@ class IssueController extends BaseController
         if (!$this->accessService->canDo($user, 'issue-edit')) {
             return $this->forbidden($response);
         }
-        $errors = $this->issueService->validate($body, isUpdate: true);
+        $errors = $this->issueService->validate($body, isUpdate: true, companyId: (int) $user['company_id']);
         if (!empty($errors)) {
             return $this->badRequest($response, 'Dati non validi', $errors);
         }

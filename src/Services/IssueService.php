@@ -12,6 +12,7 @@ class IssueService
     public function __construct(
         private readonly MeekroDB      $db,
         private readonly AccessService $accessService,
+        private readonly StatusService $statusService,
     ) {}
 
     // ---------------------------------------------------------------
@@ -37,7 +38,7 @@ class IssueService
             // Nasconde di default le issue chiuse; ignorato se e' stato
             // scelto uno stato specifico (sopra).
             $where   .= ' AND i.stato NOT IN %ls';
-            $params[] = ['Chiusa'];
+            $params[] = [$this->statusService->final((int) $user['company_id'], 'issue')];
         }
         if (!empty($filters['assegnatario'])) {
             $where   .= ' AND i.assegnatario = %s';
@@ -152,7 +153,7 @@ class IssueService
             'nome'          => trim($data['nome']),
             'assegnatario'  => $data['assegnatario']  ?? null,
             'dettagli'      => $data['dettagli']      ?? null,
-            'stato'         => $data['stato']         ?? 'Aperta',
+            'stato'         => $data['stato']         ?? $this->statusService->initial((int) $user['company_id'], 'issue'),
             'id_progetto'   => (int)($data['id_progetto'] ?? 0),
             'id_task'       => $this->nullableInt($data['id_task']    ?? null),
             'id_padre'      => $this->nullableInt($data['id_padre']   ?? null),
@@ -181,7 +182,7 @@ class IssueService
         // Aggiornamento stato con logica chiusura
         if (isset($data['stato'])) {
             $fields['stato'] = $data['stato'];
-            $statusFinal     = $data['stato_fine'] ?? 'Chiusa';
+            $statusFinal     = $this->statusService->final((int) $user['company_id'], 'issue');
             if ($data['stato'] === $statusFinal) {
                 $fields['data_completamento'] = date('Y-m-d');
             }
@@ -343,9 +344,12 @@ class IssueService
     // ---------------------------------------------------------------
     // Validazione
     // ---------------------------------------------------------------
-    public function validate(array $data, bool $isUpdate = false): array
+    public function validate(array $data, bool $isUpdate = false, ?int $companyId = null): array
     {
         $errors = [];
+        if ($companyId !== null && !empty($data['stato']) && !$this->statusService->isValid($companyId, 'issue', (string) $data['stato'])) {
+            $errors[] = 'Stato non valido';
+        }
 
         if (!$isUpdate) {
             if (empty($data['nome'])) {
