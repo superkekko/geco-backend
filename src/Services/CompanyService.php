@@ -346,7 +346,7 @@ class CompanyService
             'cli_sede'         => $company['sede'] ?? '',
             'cli_telefono'     => $this->nullableStr($company['telefono'] ?? null),
             'cli_pec'          => $company['pec'],
-            'tipo_doc'         => 'Fattura',
+            'tipo_doc'         => \Geco\Support\InvoiceDocType::INVOICE,
             'data_emissione'   => date('Y-m-d'),
             'data_scadenza'    => date('Y-m-d'),
             'cond_pagamento'   => 'MP05',

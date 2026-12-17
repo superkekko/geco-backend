@@ -52,6 +52,9 @@ class EmployeeController extends BaseController
         if (!$this->accessService->userLinkableInCompany($user, $body['usr_id'] ?? null)) {
             return $this->badRequest($response, 'Utente da collegare non valido');
         }
+        if ($this->employeeService->isUserLinkedElsewhere($body['usr_id'] ?? null, (int) $user['company_id'])) {
+            return $this->badRequest($response, 'Utente già collegato a un altro dipendente');
+        }
         $employee = $this->employeeService->create($body, $user);
         $this->eventService->addEvent('employee_add', (int)$employee['id'], $user['usr_id']);
         return $this->created($response, $employee);
@@ -118,6 +121,14 @@ class EmployeeController extends BaseController
         $errors = $this->employeeService->validate($body, isUpdate: true);
         if (!empty($errors)) {
             return $this->badRequest($response, 'Dati non validi', $errors);
+        }
+        if (!empty($body['usr_id'])) {
+            if (!$this->accessService->userLinkableInCompany($user, $body['usr_id'])) {
+                return $this->badRequest($response, 'Utente da collegare non valido');
+            }
+            if ($this->employeeService->isUserLinkedElsewhere($body['usr_id'], (int) $user['company_id'], $id)) {
+                return $this->badRequest($response, 'Utente già collegato a un altro dipendente');
+            }
         }
         $employee = $this->employeeService->update($id, $body, $user);
         return $employee ? $this->ok($response, $employee) : $this->notFound($response);

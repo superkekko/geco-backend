@@ -35,11 +35,6 @@ class InvoicePdfService
         ],
     ];
 
-    /** tipo_doc è salvato in italiano: nome del documento nelle altre lingue. */
-    private const DOC_TYPES_EN = [
-        'Fattura' => 'Invoice', 'Nota di credito' => 'Credit note', 'Nota debito' => 'Debit note', 'Parcella' => 'Fee note',
-    ];
-
     /** Modalità di pagamento (codici SDI usati come condizione di pagamento). */
     private const PAYMENT_TERMS_EN = [
         'MP05' => 'Bank transfer', 'MP08' => 'Payment card', 'MP12' => 'Direct debit (RIBA)',
@@ -222,7 +217,7 @@ class InvoicePdfService
 
     private function docType(string $tipoDoc): string
     {
-        return $this->lang === 'en' ? (self::DOC_TYPES_EN[$tipoDoc] ?? $tipoDoc) : $tipoDoc;
+        return \Geco\Support\InvoiceDocType::name($tipoDoc, $this->lang);
     }
 
     /**

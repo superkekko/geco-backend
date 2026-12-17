@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Geco\Services;
 
+use Geco\Support\InvoiceDocType;
 use Geco\Support\Pagination;
 use MeekroDB;
 
@@ -76,7 +77,7 @@ class InvoiceService
         }
         if (!empty($filters['tipo_doc'])) {
             $where   .= ' AND i.tipo_doc = %s';
-            $params[] = $filters['tipo_doc'];
+            $params[] = InvoiceDocType::code((string) $filters['tipo_doc']);
         }
         if (!empty($filters['client_id'])) {
             $where   .= ' AND i.client_id = %i';
@@ -234,7 +235,7 @@ class InvoiceService
             'cli_mail'        => $client['mail']     ?: null,
             'cli_pec'         => $client['pec'],
             // Dati fattura
-            'tipo_doc'        => $data['tipo_doc'],
+            'tipo_doc'        => InvoiceDocType::code((string) $data['tipo_doc']),
             'data_emissione'  => $data['data_emissione'] ?? date('Y-m-d'),
             'data_scadenza'   => $data['data_scadenza'],
             'cond_pagamento'  => $data['cond_pagamento'],
@@ -289,6 +290,9 @@ class InvoiceService
             if (array_key_exists($f, $data)) {
                 $fields[$f] = $data[$f] ?: null;
             }
+        }
+        if (!empty($fields['tipo_doc'])) {
+            $fields['tipo_doc'] = InvoiceDocType::code((string) $fields['tipo_doc']);
         }
 
         $this->db->update('invoice', $fields, 'id=%i', $id);
@@ -369,12 +373,15 @@ class InvoiceService
     // ---------------------------------------------------------------
     public function addRow(int $invoiceId, array $data, array $user): array
     {
-        $invoice = $this->db->queryFirstRow('SELECT status FROM invoice WHERE id = %i', $invoiceId);
+        $invoice = $this->db->queryFirstRow('SELECT status, client_id, company_id FROM invoice WHERE id = %i AND company_id = %i', $invoiceId, $user['company_id']);
         if (!$invoice) {
             return ['success' => false, 'message' => 'Fattura non trovata', 'data' => null];
         }
         if ($invoice['status'] !== 'bozza') {
             return ['success' => false, 'message' => 'Solo le fatture in bozza possono essere modificate', 'data' => null];
+        }
+        if (!$this->projectBelongsToInvoice($this->nullableInt($data['id_progetto'] ?? null), $invoice)) {
+            return ['success' => false, 'message' => 'Il progetto non appartiene al cliente della fattura', 'data' => null];
         }
 
         $this->db->insert('invoice_detail', [
@@ -402,13 +409,17 @@ class InvoiceService
             return ['success' => false, 'message' => 'Riga non trovata', 'data' => null];
         }
 
-        $invoice = $this->db->queryFirstRow('SELECT status FROM invoice WHERE id = %i', $row['invoice_id']);
+        $invoice = $this->db->queryFirstRow('SELECT status, client_id, company_id FROM invoice WHERE id = %i', $row['invoice_id']);
         if (!$invoice || $invoice['status'] !== 'bozza') {
             return ['success' => false, 'message' => 'Solo le fatture in bozza possono essere modificate', 'data' => null];
         }
+        $projectId = array_key_exists('id_progetto', $data) ? $this->nullableInt($data['id_progetto']) : $this->nullableInt($row['id_progetto']);
+        if (array_key_exists('id_progetto', $data) && !$this->projectBelongsToInvoice($projectId, $invoice)) {
+            return ['success' => false, 'message' => 'Il progetto non appartiene al cliente della fattura', 'data' => null];
+        }
 
         $this->db->update('invoice_detail', [
-            'id_progetto'     => $data['id_progetto']        ?? $row['id_progetto'],
+            'id_progetto'     => $projectId,
             'codice'          => $data['codice']             ?? $row['codice'],
             'descrizione'     => $data['descrizione']        ?? $row['descrizione'],
             'quantita'        => $data['quantita']         ?? $row['quantita'],
@@ -420,7 +431,7 @@ class InvoiceService
             'utente_upd'      => $user['usr_id'],
         ], 'id=%i', $rowId);
 
-        return ['success' => true, 'message' => 'Riga aggiornata', 'data' => $this->findById($row['invoice_id'], $user['company_id'])];
+        return ['success' => true, 'message' => 'Riga aggiornata', 'data' => $this->findById((int) $row['invoice_id'], (int) $user['company_id'])];
     }
 
     public function deleteRow(int $rowId, array $user): array
@@ -429,7 +440,7 @@ class InvoiceService
         if (!$row) {
             return ['success' => false, 'message' => 'Riga non trovata', 'data' => null];
         }
-        $invoiceId = $row['invoice_id'];
+        $invoiceId = (int) $row['invoice_id'];
         $invoice   = $this->db->queryFirstRow('SELECT status, company_id FROM invoice WHERE id = %i AND company_id = %i', $invoiceId, $user['company_id']);
         if (!$invoice || $invoice['status'] !== 'bozza') {
             return ['success' => false, 'message' => 'Solo le fatture in bozza possono essere modificate', 'data' => null];
@@ -437,7 +448,22 @@ class InvoiceService
 
         $this->db->delete('invoice_detail', 'id=%i', $rowId);
 
-        return ['success' => true, 'message' => 'Riga eliminata', 'data' => $this->findById($invoiceId, $invoice['company_id'])];
+        return ['success' => true, 'message' => 'Riga eliminata', 'data' => $this->findById($invoiceId, (int) $invoice['company_id'])];
+    }
+
+    /**
+     * Una riga può essere collegata solo a un progetto del cliente della fattura
+     * (e della stessa company). Nessun progetto = sempre valido.
+     */
+    private function projectBelongsToInvoice(?int $projectId, array $invoice): bool
+    {
+        if ($projectId === null) {
+            return true;
+        }
+        return (bool) $this->db->queryFirstField(
+            'SELECT id FROM project WHERE id = %i AND client_id = %i AND company_id = %i',
+            $projectId, $invoice['client_id'], $invoice['company_id']
+        );
     }
 
     // ---------------------------------------------------------------
@@ -538,14 +564,13 @@ class InvoiceService
     private function bookRevenueOnProjects(array $invoice, array $user): void
     {
         $rows       = $this->db->query('SELECT * FROM invoice_detail WHERE invoice_id = %i', $invoice['id']);
-        $positiveDocs = ['Fattura', 'Parcella', 'Nota debito'];
 
         foreach ($rows as $row) {
             if (empty($row['id_progetto'])) {
                 continue;
             }
 
-            $isPositive = in_array($invoice['tipo_doc'], $positiveDocs, true);
+            $isPositive = InvoiceDocType::isPositive((string) $invoice['tipo_doc']);
             $importo    = $isPositive
                 ? ((float) $row['imponibile'] + (float) ($row['sconto'] ?? 0))   // sconto è negativo in DB
                 : -abs((float) $row['imponibile']);

@@ -9,7 +9,7 @@ use MeekroDB;
 class DashboardService
 {
     // Tipologie fatture positive e negative (speculare alla config originale)
-    private const INVOICE_POSITIVE = ['TD01', 'Parcella', 'Nota debito'];
+    private const INVOICE_POSITIVE = \Geco\Support\InvoiceDocType::POSITIVE;
     private const INVOICE_ACTIVE_STATUS = ['Inviata', 'Pagata'];
 
     public function __construct(

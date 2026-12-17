@@ -173,8 +173,13 @@ class EmployeeService
             'utente_upd'  => $user['usr_id'],
         ], fn($v) => $v !== null);
 
+        // Scollegare l'utente: usr_id inviato vuoto (il filtro sopra scarta i null)
+        if (array_key_exists('usr_id', $data) && $this->nullableStr($data['usr_id']) === null) {
+            $fields['usr_id'] = null;
+        }
+
         if (!empty($fields)) {
-            $this->db->update('employee', $fields, 'id=%i', $id);
+            $this->db->update('employee', $fields, 'id=%i AND company_id=%i', $id, (int) $user['company_id']);
         }
 
         return $this->findById($id, $user['company_id']);
@@ -331,6 +336,21 @@ class EmployeeService
     // ---------------------------------------------------------------
     // Validazione
     // ---------------------------------------------------------------
+    /**
+     * Collegamento utente-dipendente 1 a 1: lo stesso utente non può essere
+     * collegato a più di un dipendente (il dipendente ha un solo utente per costruzione).
+     */
+    public function isUserLinkedElsewhere(?string $usrId, int $companyId, ?int $exceptEmployeeId = null): bool
+    {
+        if ($usrId === null || $usrId === '') {
+            return false;
+        }
+        return (bool) $this->db->queryFirstField(
+            'SELECT id FROM employee WHERE usr_id = %s AND company_id = %i AND id <> %i LIMIT 1',
+            $usrId, $companyId, $exceptEmployeeId ?? 0
+        );
+    }
+
     public function validate(array $data, bool $isUpdate = false): array
     {
         $errors = [];
