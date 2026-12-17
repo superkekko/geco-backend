@@ -347,6 +347,7 @@ echo "  \xE2\x9C\x93 {$n['quotations']} preventivi creati\n";
 // 6) Progetti
 // -----------------------------------------------------------------
 $projectIds = [];
+$projectsByClient = []; // client_id => [id progetto, ...]: le righe fattura usano solo i progetti del cliente
 for ($i = 0; $i < $n['projects']; $i++) {
     $data = [
         'codice'        => 'PRJ' . str_pad((string) ($i + 1), 3, '0', STR_PAD_LEFT) . '-' . strtoupper(substr($slug, 0, 4)),
@@ -369,7 +370,10 @@ for ($i = 0; $i < $n['projects']; $i++) {
     if (!empty($errors)) { echo "  ! Progetto saltato: " . implode('; ', $errors) . "\n"; continue; }
 
     $project = $projectService->create($data, $actor);
-    if ($project) $projectIds[] = (int) $project['id'];
+    if ($project) {
+        $projectIds[] = (int) $project['id'];
+        $projectsByClient[(int) $data['client_id']][] = (int) $project['id'];
+    }
 }
 echo "  \xE2\x9C\x93 " . count($projectIds) . " progetti creati\n";
 
@@ -426,8 +430,11 @@ if (empty($projectIds)) {
 $created = 0;
 for ($i = 0; $i < $n['invoices']; $i++) {
     $dataEmissione = $faker->dateTimeBetween('-6 months', 'now');
+    // Solo clienti con almeno un progetto: le righe fattura devono riferirsi a progetti del cliente
+    if (empty($projectsByClient)) break;
+    $invoiceClientId = array_rand($projectsByClient);
     $data = [
-        'client_id'      => $clientIds[array_rand($clientIds)],
+        'client_id'      => $invoiceClientId,
         'tipo_doc'       => 'TD01',
         'data_emissione' => $dataEmissione->format('Y-m-d'),
         'data_scadenza'  => (clone $dataEmissione)->modify('+30 days')->format('Y-m-d'),
@@ -442,7 +449,7 @@ for ($i = 0; $i < $n['invoices']; $i++) {
 
     $imponibile = $faker->numberBetween(500, 20000);
     $invoiceService->addRow((int) $invoice['id'], [
-    	'id_progetto'	   => $projectIds[array_rand($projectIds)],
+        'id_progetto'      => $projectsByClient[$invoiceClientId][array_rand($projectsByClient[$invoiceClientId])],
         'descrizione'      => tx('Attività di ', 'Activity: ') . $faker->bs(),
         'quantita'         => 1,
         'importo_unitario' => $imponibile,
