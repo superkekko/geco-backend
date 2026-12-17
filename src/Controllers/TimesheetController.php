@@ -4,6 +4,7 @@ namespace Geco\Controllers;
 use Geco\Services\TimesheetService;
 use Geco\Services\AccessService;
 use Geco\Services\EventService;
+use Geco\Services\TimesheetExportService;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -13,6 +14,7 @@ class TimesheetController extends BaseController
         private readonly TimesheetService $timesheetService,
         private readonly AccessService    $accessService,
         private readonly EventService     $eventService,
+        private readonly TimesheetExportService $exportService,
     ) {}
 
     // GET /api/timesheets/counters — contatori ferie/permessi (propri +
@@ -32,6 +34,40 @@ class TimesheetController extends BaseController
         $list = $this->timesheetService->listForUser($user, $request->getQueryParams());
 
         return $this->ok($response, $list);
+    }
+
+    private const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+    private function xlsx(ResponseInterface $response, string $data, string $filename): ResponseInterface
+    {
+        $response->getBody()->write($data);
+        return $response
+            ->withHeader('Content-Type', self::XLSX)
+            ->withHeader('Content-Disposition', "attachment; filename=\"{$filename}\"")
+            ->withHeader('Content-Length', (string) strlen($data));
+    }
+
+    // GET /api/timesheets/export — riepilogo Excel (stessi filtri dell'elenco)
+    public function exportSummary(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $this->currentUser($request);
+        [$data, $name] = $this->exportService->summary($user, $request->getQueryParams());
+        return $this->xlsx($response, $data, $name);
+    }
+
+    // GET /api/timesheets/{id}/xlsx — dettaglio Excel di un singolo timesheet
+    public function exportDetail(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $user = $this->currentUser($request);
+        $id   = (int) $args['id'];
+        if (!$this->timesheetService->userCanAccess($user, $id)) {
+            return $this->forbidden($response);
+        }
+        $res = $this->exportService->detail($id);
+        if ($res === null) {
+            return $this->notFound($response, 'Timesheet non trovato');
+        }
+        return $this->xlsx($response, $res[0], $res[1]);
     }
 
     // GET /api/timesheets/{id}

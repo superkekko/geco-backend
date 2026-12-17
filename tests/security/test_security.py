@@ -74,6 +74,16 @@ c,b=call('PUT',f'/timesheets/{ts_u}',{'action':'delete-entry','entry_id':int(e_a
 c,b=call('PUT',f'/timesheets/{ts_admin}',{'action':'edit-entry','entry_id':int(e_u),'attivita':'HACK'},TA); check('edit-entry di altro timesheet rifiutata', c==404 and db(f"SELECT attivita FROM timesheet_detail WHERE id={e_u}")!='HACK',(c,b))
 c,b=call('GET',f'/timesheets/{ts_admin}',token=TU); check('utente non legge timesheet altrui', c in (403,404),(c,))
 c,b=call('GET',f'/timesheets/{ts_admin}',token=TB); check('B non legge timesheet di A', c in (403,404),(c,))
+# Export Excel timesheet
+import io, zipfile
+c,b=call('GET',f'/timesheets/{ts_admin}/xlsx',token=TA); ok=c==200 and isinstance(b,bytes) and zipfile.is_zipfile(io.BytesIO(b))
+names=zipfile.ZipFile(io.BytesIO(b)).namelist() if ok else []
+check('export xlsx dettaglio: file valido con 3 fogli', ok and 'xl/worksheets/sheet3.xml' in names,(c,))
+c,b=call('GET',f'/timesheets/{ts_admin}/xlsx',token=TU); check('export xlsx: utente non esporta timesheet altrui', c in (403,404),(c,))
+c,b=call('GET',f'/timesheets/{ts_admin}/xlsx',token=TB); check('export xlsx: B non esporta timesheet di A', c in (403,404),(c,))
+c,b=call('GET','/timesheets/export',token=TA); ok=c==200 and isinstance(b,bytes) and zipfile.is_zipfile(io.BytesIO(b)); check('export xlsx riepilogo', ok,(c,))
+c,b=call('GET','/timesheets/export',token=TU); ok=c==200 and isinstance(b,bytes) and b'u-demo-8' not in zipfile.ZipFile(io.BytesIO(b)).read('xl/worksheets/sheet1.xml') if c==200 else False; check('export xlsx riepilogo: utente semplice solo propri', ok,(c,))
+c,b=call('GET','/timesheets/export',token=TA,headers={'Accept-Language':'en'}); en=c==200 and b'Days worked' in zipfile.ZipFile(io.BytesIO(b)).read('xl/worksheets/sheet1.xml'); check('export xlsx riepilogo in inglese', en,(c,))
 c,b=call('PUT',f'/timesheets/{ts_u}',{'action':'add-expense','detail_id':int(e_u),'expense_type':'Pasto','value':10},TU); check('add-expense su riga propria', c==200,(c,b))
 ex=db("SELECT id FROM timesheet_expenses ORDER BY id DESC LIMIT 1")
 c,b=call('PUT',f'/timesheets/{ts_admin}',{'action':'delete-expense','expense_id':int(ex)},TA); check('delete-expense di altro timesheet rifiutata', db(f"SELECT COUNT(*) FROM timesheet_expenses WHERE id={ex}")=='1',(c,b))

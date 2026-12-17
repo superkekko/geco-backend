@@ -77,10 +77,12 @@ return function (App $app): void {
 
         // Timesheet
         $group->get('/timesheets/counters',        [TimesheetController::class, 'counters']);
+        $group->get('/timesheets/export',          [TimesheetController::class, 'exportSummary']);
         $group->get('/timesheets',                 [TimesheetController::class, 'index']);
         $group->post('/timesheets',                [TimesheetController::class, 'store']);
         $group->get('/timesheets/{id:[0-9]+}',     [TimesheetController::class, 'show']);
         $group->put('/timesheets/{id:[0-9]+}',     [TimesheetController::class, 'update']);
+        $group->get('/timesheets/{id:[0-9]+}/xlsx', [TimesheetController::class, 'exportDetail']);
 
         // Clienti
         $group->get('/clients',                    [ClientController::class, 'index']);
