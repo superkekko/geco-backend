@@ -7,7 +7,9 @@ declare(strict_types=1);
 // Per aggiungere un messaggio: inserire qui l'italiano così com'è nel codice e la traduzione.
 return [
     'exact' => [
-        'Puoi eliminare solo le note che hai inserito' => 'You can only delete the notes you added',
+        'Utente già collegato a un altro dipendente' => 'User already linked to another employee',
+    'Il progetto non appartiene al cliente della fattura' => 'The project does not belong to the invoice client',
+    'Puoi eliminare solo le note che hai inserito' => 'You can only delete the notes you added',
     'Puoi modificare solo le note che hai inserito' => 'You can only edit the notes you added',
         'Token mancante' => 'Missing token',
         'Almeno un carattere speciale' => 'At least one special character',

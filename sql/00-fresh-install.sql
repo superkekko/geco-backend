@@ -1269,7 +1269,8 @@ CREATE TABLE IF NOT EXISTS `schema_migrations` (
 INSERT IGNORE INTO `schema_migrations` (`name`) VALUES
 ('0001_project_avanzamento_id_invoice'),
 ('0002_company_bic_banca'),
-('0003_backfill_avanzamento_id_invoice');
+('0003_backfill_avanzamento_id_invoice'),
+('0004_invoice_tipo_doc_codes');
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;

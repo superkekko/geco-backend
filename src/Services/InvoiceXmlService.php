@@ -168,7 +168,6 @@ class InvoiceXmlService
         return $piva;
     }
 
-    /** tipo_doc in geco è testo libero in italiano (Fattura/Nota di credito/...); l'XML SDI vuole i codici TDxx. */
     /** La fattura elettronica SDI esiste solo per le fatture emesse in lingua italiana (profilo it). */
     public function isAvailable(int $invoiceId, int $companyId): bool
     {
@@ -181,11 +180,7 @@ class InvoiceXmlService
 
     private function mapTipoDoc(string $tipoDoc): string
     {
-        return match ($tipoDoc) {
-            'Nota di credito' => 'TD04',
-            'Nota debito'     => 'TD05',
-            'Parcella'        => 'TD06',
-            default           => 'TD01', // Fattura
-        };
+        $code = \Geco\Support\InvoiceDocType::code($tipoDoc);
+        return preg_match('/^TD\d{2}$/', $code) ? $code : 'TD01';
     }
 }

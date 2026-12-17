@@ -92,7 +92,7 @@ cases=[('task','/tasks','task',{'nome':'t','id_progetto':prj}),
        ('issue','/issues','issue',{'nome':'i','id_progetto':prj}),
        ('project','/projects','project',{'codice':'PX1','nome':'p','client_id':1,'manager':'admin-demo','venditore':'admin-demo'}),
        ('quotation','/quotations','quotation',{'client_id':1,'nome':'q','importo':100}),
-       ('invoice','/invoices','invoice',{'client_id':1,'data_emissione':'2026-11-01','tipo_doc':'Fattura','data_scadenza':'2026-12-01','cond_pagamento':'TP02'})]
+       ('invoice','/invoices','invoice',{'client_id':1,'data_emissione':'2026-11-01','tipo_doc':'TD01','data_scadenza':'2026-12-01','cond_pagamento':'TP02'})]
 for name,path,tbl,body in cases:
     cb,bb=call('POST',path,body,TB)
     check(f'B non crea {name} con riferimento a dati di A', cb==400 and isinstance(bb,dict) and bb.get('error')=='Riferimento a un elemento non valido' and db(f"SELECT COUNT(*) FROM {tbl} WHERE company_id=2")=='0',(cb,str(bb)[:150]))
@@ -244,7 +244,7 @@ c,b=call('PUT','/companies/1',{'lingua':'it'},TA); check('en→it con USD rifiut
 c,b=call('PUT','/companies/1',{'lingua':'it','valuta':'EUR'},TA); check('ritorno a it/EUR',c==200 and db("SELECT CONCAT(lingua,valuta) FROM company WHERE id=1")=='itEUR',(c,b))
 # La fattura conserva lingua e valuta di emissione anche se la company cambia profilo
 call('PUT','/companies/1',{'lingua':'en','valuta':'USD'},TA)
-c,b=call('POST','/invoices',{'client_id':1,'data_emissione':'2026-12-01','tipo_doc':'Fattura','data_scadenza':'2026-12-31','cond_pagamento':'MP05'},TA)
+c,b=call('POST','/invoices',{'client_id':1,'data_emissione':'2026-12-01','tipo_doc':'TD01','data_scadenza':'2026-12-31','cond_pagamento':'MP05'},TA)
 newinv=b.get('id') if isinstance(b,dict) else None
 check('nuova fattura registra lingua/valuta di emissione', c in (200,201) and newinv and db(f"SELECT CONCAT(lingua,valuta) FROM invoice WHERE id={newinv}")=='enUSD',(c,str(b)[:120]))
 call('PUT','/companies/1',{'lingua':'it','valuta':'EUR'},TA)
@@ -283,7 +283,7 @@ c,b=call('PUT','/tasks/4',{'action':'delete-note','note_id':int(nm)},TA); check(
 
 # --- Fatture SaaS (company_id=0, client_id = id company) non compaiono nel cliente con lo stesso id
 cl=int(db("SELECT id FROM client WHERE company_id=1 LIMIT 1"))
-db(f"SET sql_mode=''; INSERT INTO invoice (company_id,client_id,status,numero,tipo_doc,data_emissione) VALUES (0,{cl},'bozza','SAAS-TEST','Fattura',CURDATE())")
+db(f"SET sql_mode=''; INSERT INTO invoice (company_id,client_id,status,numero,tipo_doc,data_emissione) VALUES (0,{cl},'bozza','SAAS-TEST','TD01',CURDATE())")
 check('fattura SaaS di prova inserita', db("SELECT COUNT(*) FROM invoice WHERE numero='SAAS-TEST'")=='1')
 c,b=call('GET',f'/clients/{cl}',token=TA); d=b.get('data',b) if isinstance(b,dict) else {}
 check('cliente: le fatture SaaS (company_id=0) non compaiono', c==200 and 'SAAS-TEST' not in json.dumps(b),(c,))
@@ -291,7 +291,7 @@ db("DELETE FROM invoice WHERE numero='SAAS-TEST'")
 
 # --- Fattura annullata: spariscono i ricavi registrati sul progetto
 pj=int(db("SELECT id FROM project WHERE company_id=1 LIMIT 1"))
-db(f"SET sql_mode=''; INSERT INTO invoice (company_id,client_id,status,numero,tipo_doc,data_emissione,data_scadenza) VALUES (1,{cl},'bozza','AVZ-TEST','Fattura',CURDATE(),CURDATE())"); iv=int(db("SELECT id FROM invoice WHERE numero='AVZ-TEST'"))
+db(f"SET sql_mode=''; INSERT INTO invoice (company_id,client_id,status,numero,tipo_doc,data_emissione,data_scadenza) VALUES (1,{cl},'bozza','AVZ-TEST','TD01',CURDATE(),CURDATE())"); iv=int(db("SELECT id FROM invoice WHERE numero='AVZ-TEST'"))
 db(f"SET sql_mode=''; INSERT INTO invoice_detail (invoice_id,id_progetto,codice,descrizione,imponibile,imposta) VALUES ({iv},{pj},'R1','Riga test',100,22)")
 c,b=call('PUT',f'/invoices/{iv}',{'action':'stato','status':'confermata'},TA)
 n1=db(f"SELECT COUNT(*) FROM project_avanzamento WHERE id_invoice={iv}")
@@ -299,6 +299,31 @@ c2,b2=call('PUT',f'/invoices/{iv}',{'action':'stato','status':'annullata'},TA)
 check('fattura confermata: ricavo registrato sul progetto', n1=='1',(c,b,n1))
 check('fattura annullata: riga di avanzamento rimossa', c2==200 and db(f"SELECT COUNT(*) FROM project_avanzamento WHERE id_invoice={iv}")=='0',(c2,b2))
 db(f"DELETE FROM project_avanzamento WHERE id_invoice={iv}"); db(f"DELETE FROM invoice_detail WHERE invoice_id={iv}"); db(f"DELETE FROM invoice WHERE id={iv}")
+
+# --- Righe fattura: solo progetti del cliente della fattura; modifica riga senza errori di tipo
+pcl=int(db(f"SELECT client_id FROM project WHERE id={pj}")); ocl=db(f"SELECT id FROM client WHERE company_id=1 AND id<>{pcl} LIMIT 1")
+db(f"SET sql_mode=''; INSERT INTO invoice (company_id,client_id,status,numero,tipo_doc,data_emissione,data_scadenza) VALUES (1,{pcl},'bozza','ROW-OK','TD01',CURDATE(),CURDATE()),(1,{ocl},'bozza','ROW-KO','TD01',CURDATE(),CURDATE())")
+iok=int(db("SELECT id FROM invoice WHERE numero='ROW-OK'")); iko=int(db("SELECT id FROM invoice WHERE numero='ROW-KO'"))
+row={'descrizione':'Riga','quantita':1,'importo_unitario':100,'imponibile':100,'imposta':22,'aliquota_iva':22,'sconto':0}
+c,b=call('PUT',f'/invoices/{iok}',{'action':'add-row','id_progetto':pj,**row},TA); check('riga: progetto del cliente della fattura accettato', c in (200,201),(c,str(b)[:120]))
+c,b=call('PUT',f'/invoices/{iko}',{'action':'add-row','id_progetto':pj,**row},TA); check('riga: progetto di un altro cliente rifiutato', c==400 and db(f"SELECT COUNT(*) FROM invoice_detail WHERE invoice_id={iko}")=='0',(c,str(b)[:120]))
+rid=int(db(f"SELECT id FROM invoice_detail WHERE invoice_id={iok} LIMIT 1"))
+c,b=call('PUT',f'/invoices/{iok}',{'action':'edit-row','row_id':rid,'id_progetto':pj,**{**row,'descrizione':'Riga modificata'}},TA); check('riga: modifica riga (nessun errore di tipo)', c==200 and db(f"SELECT descrizione FROM invoice_detail WHERE id={rid}")=='Riga modificata',(c,str(b)[:120]))
+db(f"SET sql_mode=''; INSERT INTO invoice_detail (invoice_id,id_progetto,descrizione,imponibile,aliquota_iva,imposta,utente_ins,utente_upd) VALUES ({iko},0,'senza progetto',5,'22',1,'t','t')")
+rko=int(db(f"SELECT id FROM invoice_detail WHERE invoice_id={iko} LIMIT 1"))
+c,b=call('PUT',f'/invoices/{iko}',{'action':'edit-row','row_id':rko,'id_progetto':pj,**row},TA); check('riga: modifica con progetto di un altro cliente rifiutata', c==400,(c,str(b)[:120]))
+c,b=call('PUT',f'/invoices/{iok}',{'action':'delete-row','row_id':rid},TA); check('riga: eliminazione', c==200,(c,str(b)[:120]))
+db(f"DELETE FROM invoice_detail WHERE invoice_id IN ({iok},{iko})"); db(f"DELETE FROM invoice WHERE id IN ({iok},{iko})")
+
+# --- tipo_doc: si salva il codice SDI; le note di credito riducono i ricavi del progetto
+c,b=call('POST','/invoices',{'client_id':pcl,'data_emissione':'2026-12-01','tipo_doc':'Fattura','data_scadenza':'2026-12-31','cond_pagamento':'MP05'},TA)
+legacy=db("SELECT tipo_doc FROM invoice ORDER BY id DESC LIMIT 1"); check('tipo_doc con il vecchio nome italiano salvato come codice TD01', c in (200,201) and legacy=='TD01',(c,legacy))
+db("DELETE FROM invoice WHERE id=(SELECT id FROM (SELECT MAX(id) id FROM invoice) x)")
+db(f"SET sql_mode=''; INSERT INTO invoice (company_id,client_id,status,numero,tipo_doc,data_emissione,data_scadenza) VALUES (1,{pcl},'bozza','NC-TEST','TD04',CURDATE(),CURDATE())"); inc=int(db("SELECT id FROM invoice WHERE numero='NC-TEST'"))
+db(f"SET sql_mode=''; INSERT INTO invoice_detail (invoice_id,id_progetto,codice,descrizione,imponibile,sconto) VALUES ({inc},{pj},'NC','Nota di credito',100,0)")
+c,b=call('PUT',f'/invoices/{inc}',{'action':'stato','status':'confermata'},TA)
+check('nota di credito (TD04): ricavo negativo sul progetto', c==200 and float(db(f"SELECT importo FROM project_avanzamento WHERE id_invoice={inc}"))==-100.0,(c,str(b)[:100]))
+db(f"DELETE FROM project_avanzamento WHERE id_invoice={inc}"); db(f"DELETE FROM invoice_detail WHERE invoice_id={inc}"); db(f"DELETE FROM invoice WHERE id={inc}")
 
 # --- Elenchi: nome dell'assegnatario accanto allo user id
 for ep in ('clients','tasks','issues','quotations'):
@@ -325,6 +350,14 @@ check('economics: EoY include solo il previsionale entro il 31/12', abs((d['marg
 check('economics: EoP include tutto il previsionale', abs((d['margine_eop']-d['margine_consolidato'])-1300)<0.01,(d.get('margine_eop'),))
 check('economics: margine_previsionale invariato (= EoP)', abs(d['margine_previsionale']-d['margine_eop'])<0.01)
 db("DELETE FROM project_avanzamento WHERE voce LIKE 'fc-%'")
+
+# --- Collegamento utente-dipendente 1 a 1
+lk=db("SELECT usr_id FROM employee WHERE company_id=1 AND usr_id IS NOT NULL AND usr_id<>'' LIMIT 1")
+other=db(f"SELECT id FROM employee WHERE company_id=1 AND (usr_id IS NULL OR usr_id='') LIMIT 1")
+c,b=call('POST','/employees',{'nominativo':'Doppio Collegamento','usr_id':lk},TA); check('dipendente: utente già collegato a un altro dipendente rifiutato (create)', c==400,(c,str(b)[:100]))
+if other:
+    c,b=call('PUT',f'/employees/{other}',{'action':'employee','usr_id':lk},TA); check('dipendente: utente già collegato rifiutato (update)', c==400 and db(f"SELECT COALESCE(usr_id,'') FROM employee WHERE id={other}")=='',(c,str(b)[:100]))
+db("DELETE FROM employee WHERE nominativo='Doppio Collegamento'")
 
 # --- Rate limit per IP (in fondo: dopo questo l'IP resta limitato)
 db("TRUNCATE login_attempt")
