@@ -43,7 +43,7 @@ class TaskController extends BaseController
             return $this->forbidden($response);
         }
         $body   = $request->getParsedBody() ?? [];
-        $errors = $this->taskService->validate($body);
+        $errors = $this->taskService->validate($body, companyId: (int) $user['company_id']);
         if (!empty($errors)) {
             return $this->badRequest($response, 'Dati non validi', $errors);
         }
@@ -124,7 +124,7 @@ class TaskController extends BaseController
         if (!$this->accessService->canDo($user, 'task-edit')) {
             return $this->forbidden($response);
         }
-        $errors = $this->taskService->validate($body, isUpdate: true);
+        $errors = $this->taskService->validate($body, isUpdate: true, companyId: (int) $user['company_id']);
         if (!empty($errors)) {
             return $this->badRequest($response, 'Dati non validi', $errors);
         }

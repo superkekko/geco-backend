@@ -23,6 +23,7 @@ class CompanyService
         private readonly MeekroDB    $db,
         private readonly MailService $mailService,
         private readonly array       $settings = [],
+        private readonly ?StatusService $statusService = null,
     ) {}
 
     // ---------------------------------------------------------------
@@ -132,6 +133,9 @@ class CompanyService
             ]);
 
             $companyId = (int) $this->db->insertId();
+
+            // Stati di default di task e issue (personalizzabili poi dall'Admin)
+            ($this->statusService ?? new StatusService($this->db))->seed($companyId);
 
             // Utente Admin iniziale della nuova company — nessuna password:
             // riceverà il link per impostarla al primo accesso (come per gli utenti normali)

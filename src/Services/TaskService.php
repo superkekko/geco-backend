@@ -12,6 +12,7 @@ class TaskService
     public function __construct(
         private readonly MeekroDB      $db,
         private readonly AccessService $accessService,
+        private readonly StatusService $statusService,
     ) {}
 
     public function listForUser(array $user, array $filters = []): array
@@ -32,7 +33,7 @@ class TaskService
             // Nasconde di default i task completati; ignorato se e' stato
             // scelto uno stato specifico (sopra).
             $where   .= ' AND t.stato NOT IN %ls';
-            $params[] = ['Completato'];
+            $params[] = [$this->statusService->final((int) $user['company_id'], 'task')];
         }
         if (!empty($filters['assegnatario'])) {
             $where   .= ' AND t.assegnatario = %s';
@@ -130,7 +131,7 @@ class TaskService
             'nome'         => trim($data['nome']),
             'assegnatario' => $data['assegnatario'] ?? null,
             'dettagli'     => $data['dettagli'] ?? null,
-            'stato'        => $data['stato'] ?? 'Da fare',
+            'stato'        => $data['stato'] ?? $this->statusService->initial((int) $user['company_id'], 'task'),
             'is_padre'     => 0,
             'id_padre'     => (int)($data['id_padre'] ?? 0),
             'id_progetto'  => (int)($data['id_progetto'] ?? 0),
@@ -181,7 +182,7 @@ class TaskService
         if (!empty($data['stato'])) {
             $fields['stato'] = $data['stato'];
             // Se si chiude il task, setta data_completamento e avanzamento 100
-            if ($data['stato'] === ($data['stato_fine'] ?? 'Completato')) {
+            if ($data['stato'] === $this->statusService->final((int) $user['company_id'], 'task')) {
                 $fields['data_completamento'] = date('Y-m-d');
                 $fields['avanzamento']        = 100;
             }
@@ -312,9 +313,12 @@ class TaskService
         );
     }
 
-    public function validate(array $data, bool $isUpdate = false): array
+    public function validate(array $data, bool $isUpdate = false, ?int $companyId = null): array
     {
         $errors = [];
+        if ($companyId !== null && !empty($data['stato']) && !$this->statusService->isValid($companyId, 'task', (string) $data['stato'])) {
+            $errors[] = 'Stato non valido';
+        }
         if (!$isUpdate && empty($data['nome'])) {
             $errors[] = 'Il nome è obbligatorio';
         }

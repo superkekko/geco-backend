@@ -15,6 +15,7 @@ class DashboardService
     public function __construct(
         private readonly MeekroDB      $db,
         private readonly AccessService $accessService,
+        private readonly StatusService $statusService,
     ) {}
 
     // ---------------------------------------------------------------
@@ -69,8 +70,8 @@ class DashboardService
         $taskIds  = $this->accessService->getAccessibleIds($user['usr_id'], $user['group'], $user['company_id'], 'task');
         $issueIds = $this->accessService->getAccessibleIds($user['usr_id'], $user['group'], $user['company_id'], 'issue');
 
-        $taskStatusEnd  = $this->getConfigValue('task_status_end',  'Completato');
-        $issueStatusEnd = $this->getConfigValue('issue_status_end', 'Chiusa');
+        $taskStatusEnd  = $this->statusService->final((int) $user['company_id'], 'task');
+        $issueStatusEnd = $this->statusService->final((int) $user['company_id'], 'issue');
 
         // Contatori task
         $taskStats = $this->buildItemStats($taskIds, 'task', 'data_fine', $taskStatusEnd);
@@ -125,8 +126,8 @@ class DashboardService
             $user['usr_id'], $user['group'], $user['company_id'], 'prj'
         );
 
-        $taskStatusEnd  = $this->getConfigValue('task_status_end',  'Completato');
-        $issueStatusEnd = $this->getConfigValue('issue_status_end', 'Chiusa');
+        $taskStatusEnd  = $this->statusService->final((int) $user['company_id'], 'task');
+        $issueStatusEnd = $this->statusService->final((int) $user['company_id'], 'issue');
         $prjStatusEnd   = $this->getConfigValue('prj_status_end',   'Chiuso');
 
         $openProjectIds = empty($projectIds) ? [0] : ($this->db->queryFirstColumn(
@@ -141,11 +142,11 @@ class DashboardService
         $issueKpi = $this->buildProjectIssueKpi($openProjectIds, $issueStatusEnd);
 
         // Task per progetto (grafico stacked bar)
-        $taskStatuses = $this->getStatusList('task');
+        $taskStatuses = $this->statusService->names((int) $user['company_id'], 'task');
         $taskChart    = $this->buildTaskIssueByProjectChart($openProjectIds, 'task', $taskStatuses);
 
         // Issue per progetto
-        $issueStatuses = $this->getStatusList('issue');
+        $issueStatuses = $this->statusService->names((int) $user['company_id'], 'issue');
         $issueChart    = $this->buildTaskIssueByProjectChart($openProjectIds, 'issue', $issueStatuses);
 
         // Marginalità progetti (solo se abilitata)
@@ -664,15 +665,6 @@ class DashboardService
         ) ?? 0);
 
         return $pos - $neg;
-    }
-
-    private function getStatusList(string $type): array
-    {
-        return match ($type) {
-            'task'  => ['Da fare', 'In corso', 'In verifica', 'Completato'],
-            'issue' => ['Aperta', 'In corso', 'In verifica', 'Chiusa'],
-            default => [],
-        };
     }
 
     private function getConfigValue(string $key, string $default): string

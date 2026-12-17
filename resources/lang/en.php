@@ -7,6 +7,12 @@ declare(strict_types=1);
 // Per aggiungere un messaggio: inserire qui l'italiano così com'è nel codice e la traduzione.
 return [
     'exact' => [
+        'Stato non valido' => 'Invalid status',
+        'Il nome dello stato è obbligatorio' => 'The status name is required',
+        'Il nome dello stato non può superare 60 caratteri' => 'The status name cannot exceed 60 characters',
+        'Nomi degli stati duplicati' => 'Duplicate status names',
+        'Servono almeno due stati' => 'At least two statuses are required',
+        'Deve esserci esattamente uno stato finale' => 'There must be exactly one final status',
         'Timesheet' => 'Timesheet',
         'Utente' => 'User',
         'Periodo' => 'Period',
@@ -251,6 +257,7 @@ return [
         'Nuova pianificazione per' => 'New schedule entry for',
     ],
     'templates' => [
+        'Stato in uso, non eliminabile: {n}' => 'Status in use, cannot be deleted: {n}',
         '{f}: tipo di file non consentito' => '{f}: file type not allowed',
         '{f}: il contenuto non corrisponde all\'estensione .{e}' => '{f}: the content does not match the .{e} extension',
         'Stato aggiornato a \'{s}\'' => 'Status updated to \'{s}\'',
