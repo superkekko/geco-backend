@@ -18,7 +18,7 @@ GECO consists of two independent parts:
 
 **Backend server**
 
-- PHP **8.2 or higher** with the `pdo_mysql`, `mbstring` and `gd` extensions
+- PHP **8.2 or higher** with the `pdo_mysql`, `mbstring`, `zip` and `gd` extensions
   (`gd` is needed for cropping avatars).
 - `allow_url_fopen` enabled and outbound access to `date.nager.at`: the
   holiday calendar, used by timesheets, is downloaded from there and
