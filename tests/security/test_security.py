@@ -400,6 +400,14 @@ check('stati: ripristino dei default (elimina quelli inutilizzati)', c==200 and 
 iss=call('POST','/issues',{'nome':'si','id_progetto':pj},TA)[1]; check('stati: la nuova issue prende il primo stato', iss.get('stato')=='Aperta',(str(iss)[:80],))
 db(f"DELETE FROM issue WHERE id={iss['id']}")
 
+# --- Messaggi di cambio stato nella lingua della richiesta (stati tradotti)
+ivs=int(db("SELECT id FROM invoice WHERE company_id=1 LIMIT 1")); db(f"UPDATE invoice SET status='bozza' WHERE id={ivs}")
+c,b=call('PUT',f'/invoices/{ivs}',{'action':'stato','status':'pagata'},TA,headers={'Accept-Language':'en'})
+check('messaggio cambio stato fattura in inglese con stati tradotti', c==400 and "'Draft'" in str(b) and 'Confirmed' in str(b) and 'Bozza' not in str(b),(c,str(b)[:160]))
+c,b=call('PUT',f'/invoices/{ivs}',{'action':'stato','status':'pagata'},TA)
+check('messaggio cambio stato fattura in italiano', c==400 and "'Bozza'" in str(b) and 'Confermata' in str(b),(c,str(b)[:160]))
+db(f"DELETE FROM project_avanzamento WHERE id_invoice={ivs}"); db(f"UPDATE invoice SET status='bozza' WHERE id={ivs}")
+
 # --- Rate limit per IP (in fondo: dopo questo l'IP resta limitato)
 db("TRUNCATE login_attempt")
 codes=[call('POST','/auth/login',{'username':f'ignoto{i}','password':'x'})[0] for i in range(22)]

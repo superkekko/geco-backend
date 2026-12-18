@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Geco\Services;
 
+use Geco\Support\I18n;
 use MeekroDB;
 
 /**
@@ -151,7 +152,7 @@ class StatusService
                 }
                 $used = (int) $this->db->queryFirstField("SELECT COUNT(*) FROM {$table} WHERE company_id = %i AND stato = %s", $companyId, $nome);
                 if ($used > 0) {
-                    $errors[] = "Stato in uso, non eliminabile: {$nome}";
+                    $errors[] = I18n::t('Stato in uso, non eliminabile: {n}', ['n' => $nome]);
                 }
             }
         }
