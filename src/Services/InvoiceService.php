@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Geco\Services;
 
+use Geco\Support\I18n;
 use Geco\Support\InvoiceDocType;
 use Geco\Support\Pagination;
 use MeekroDB;
@@ -320,12 +321,13 @@ class InvoiceService
         // possibile fino a prima del pagamento) e non ammette salti né
         // ritorni indietro — vedi STATUS_TRANSITIONS.
         if (!in_array($newStatus, $allowed, true)) {
-            $currentLabel = self::STATUS_LABELS[$current] ?? $current;
+            // Gli stati nei messaggi seguono la lingua della richiesta
+            $currentLabel = I18n::t(self::STATUS_LABELS[$current] ?? $current);
             if (empty($allowed)) {
-                $message = "La fattura in stato '$currentLabel' non può più cambiare stato";
+                $message = I18n::t("La fattura in stato '{s}' non può più cambiare stato", ['s' => $currentLabel]);
             } else {
-                $nextLabels = array_map(fn($s) => self::STATUS_LABELS[$s] ?? $s, $allowed);
-                $message = "Da '$currentLabel' si può passare solo a: " . implode(', ', $nextLabels);
+                $nextLabels = array_map(fn($s) => I18n::t(self::STATUS_LABELS[$s] ?? $s), $allowed);
+                $message = I18n::t("Da '{a}' si può passare solo a: {b}", ['a' => $currentLabel, 'b' => implode(', ', $nextLabels)]);
             }
             return ['success' => false, 'message' => $message, 'data' => null];
         }
@@ -345,7 +347,7 @@ class InvoiceService
             $this->db->delete('project_avanzamento', "id_invoice = %i AND tipologia = 'fatture'", $id);
         }
 
-        return ['success' => true, 'message' => "Stato aggiornato a '$newStatus'", 'data' => $this->findById($id, (int) $invoice['company_id'])];
+        return ['success' => true, 'message' => I18n::t("Stato aggiornato a '{s}'", ['s' => I18n::t(self::STATUS_LABELS[$newStatus] ?? $newStatus)]), 'data' => $this->findById($id, (int) $invoice['company_id'])];
     }
 
     // ---------------------------------------------------------------

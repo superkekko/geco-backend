@@ -7,6 +7,11 @@ declare(strict_types=1);
 // Per aggiungere un messaggio: inserire qui l'italiano così com'è nel codice e la traduzione.
 return [
     'exact' => [
+        'Da \'{a}\' si può passare solo a: {b}' => 'From \'{a}\' you can only move to: {b}',
+        'Stato \'{s}\' non valido' => 'Invalid status \'{s}\'',
+        'Bozza' => 'Draft', 'Confermata' => 'Confirmed', 'Inviata' => 'Sent', 'Pagata' => 'Paid', 'Annullata' => 'Cancelled',
+        'bozza' => 'draft', 'confermata' => 'confirmed', 'inviata' => 'sent', 'pagata' => 'paid', 'annullata' => 'cancelled',
+        'approvato' => 'approved',
         'Stato non valido' => 'Invalid status',
         'Il nome dello stato è obbligatorio' => 'The status name is required',
         'Il nome dello stato non può superare 60 caratteri' => 'The status name cannot exceed 60 characters',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Geco\Services;
 
+use Geco\Support\I18n;
 use DateInterval;
 use DatePeriod;
 use DateTime;
@@ -462,7 +463,7 @@ class TimesheetService
             'inviato'  => $this->submitTimesheet($timesheetId, $timesh, $user),
             'approvato'=> $this->approveTimesheet($timesheetId, $timesh, $user),
             'aperto'   => $this->reopenTimesheet($timesheetId, $timesh, $preStatus, $user),
-            default    => ['success' => false, 'message' => "Stato '$newStatus' non valido", 'errors' => []],
+            default    => ['success' => false, 'message' => I18n::t("Stato '{s}' non valido", ['s' => I18n::t($newStatus)]), 'errors' => []],
         };
     }
 
