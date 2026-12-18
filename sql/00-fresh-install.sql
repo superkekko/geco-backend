@@ -729,6 +729,7 @@ CREATE TABLE `user` (
   `ore_lav` int(11) NOT NULL DEFAULT 8,
   `ferie_annuali` double(10,4) NOT NULL DEFAULT 0.0000,
   `permessi_annuali` double(10,4) NOT NULL DEFAULT 0.0000,
+  `site_id` int(11) DEFAULT NULL,
   `notification_mail` tinyint(1) NOT NULL DEFAULT 0,
   `read_notification_time` timestamp NULL DEFAULT NULL,
   `push_notification_time` timestamp NULL DEFAULT NULL,
@@ -1278,12 +1279,34 @@ CREATE TABLE IF NOT EXISTS `company_status` (
   UNIQUE KEY `uq_company_status` (`company_id`,`entity`,`nome`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Sedi della company con festività dedicate
+CREATE TABLE IF NOT EXISTS `company_site` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `company_id` int(11) NOT NULL,
+  `nome` varchar(100) NOT NULL,
+  `paese` char(2) NOT NULL DEFAULT 'IT',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_company_site` (`company_id`,`nome`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `company_site_holiday` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `site_id` int(11) NOT NULL,
+  `data` date NOT NULL,
+  `descrizione` varchar(150) NOT NULL DEFAULT '',
+  `ricorrente` tinyint(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_site_holiday_site` (`site_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
 INSERT IGNORE INTO `schema_migrations` (`name`) VALUES
 ('0001_project_avanzamento_id_invoice'),
 ('0002_company_bic_banca'),
 ('0003_backfill_avanzamento_id_invoice'),
 ('0004_invoice_tipo_doc_codes'),
-('0005_company_status');
+('0005_company_status'),
+('0006_company_sites');
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;

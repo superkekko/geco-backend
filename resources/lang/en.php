@@ -7,6 +7,16 @@ declare(strict_types=1);
 // Per aggiungere un messaggio: inserire qui l'italiano così com'è nel codice e la traduzione.
 return [
     'exact' => [
+        'Il nome della sede è obbligatorio' => 'The site name is required',
+        'Il nome della sede non può superare 100 caratteri' => 'The site name cannot exceed 100 characters',
+        'Il paese deve essere un codice di 2 lettere (es. IT)' => 'The country must be a 2-letter code (e.g. IT)',
+        'Data festività non valida' => 'Invalid holiday date',
+        'La descrizione della festività non può superare 150 caratteri' => 'The holiday description cannot exceed 150 characters',
+        'Festività duplicate nella stessa data' => 'Duplicate holidays on the same date',
+        'Esiste già una sede con questo nome' => 'A site with this name already exists',
+        'Sede non trovata' => 'Site not found',
+        'Sede eliminata' => 'Site deleted',
+        'Sede non valida' => 'Invalid site',
         'Da \'{a}\' si può passare solo a: {b}' => 'From \'{a}\' you can only move to: {b}',
         'Stato \'{s}\' non valido' => 'Invalid status \'{s}\'',
         'Bozza' => 'Draft', 'Confermata' => 'Confirmed', 'Inviata' => 'Sent', 'Pagata' => 'Paid', 'Annullata' => 'Cancelled',
