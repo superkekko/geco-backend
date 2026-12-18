@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Geco\Controllers\AuthController;
 use Geco\Controllers\ProjectController;
+use Geco\Controllers\SiteController;
 use Geco\Controllers\StatusController;
 use Geco\Controllers\TaskController;
 use Geco\Controllers\IssueController;
@@ -78,6 +79,10 @@ return function (App $app): void {
 
         // Timesheet
         $group->get('/timesheets/counters',        [TimesheetController::class, 'counters']);
+        $group->get('/sites',                      [SiteController::class, 'index']);
+        $group->post('/sites',                     [SiteController::class, 'create']);
+        $group->put('/sites/{id:[0-9]+}',          [SiteController::class, 'update']);
+        $group->delete('/sites/{id:[0-9]+}',       [SiteController::class, 'delete']);
         $group->get('/statuses/{entity}',          [StatusController::class, 'index']);
         $group->put('/statuses/{entity}',          [StatusController::class, 'update']);
         $group->get('/timesheets/export',          [TimesheetController::class, 'exportSummary']);
