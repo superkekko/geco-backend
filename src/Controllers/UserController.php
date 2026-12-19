@@ -43,6 +43,11 @@ class UserController extends BaseController
         $user   = $this->currentUser($request);
         $profile = $this->userService->me($user['usr_id']);
 
+        if ($profile) {
+            $profile['standalone'] = \Geco\Support\Standalone::enabled(); // il frontend nasconde i flussi SaaS
+            $profile['can_manage_platform'] = $this->accessService->canManagePlatform($user);
+        }
+
         return $profile
             ? $this->ok($response, $profile)
             : $this->notFound($response, 'Utente non trovato');

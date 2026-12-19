@@ -15,7 +15,7 @@ Il frontend è nel repository [geco-frontend](https://github.com/superkekko/geco
 composer install --no-dev --optimize-autoloader
 cp .env.example .env            # poi compila i valori (vedi sotto)
 mysql -u root -p geco < sql/00-fresh-install.sql
-php bin/seed-first-superadmin.php
+php bin/seed-first-superadmin.php   # (STANDALONE=1: php bin/seed-first-admin.php, vedi INSTALL)
 ```
 
 Il document root del web server deve essere la cartella **`public/`**: tutto il
@@ -58,7 +58,7 @@ Una sola voce nel cron di sistema; i singoli job si gestiscono dal pannello Supe
 public/     index.php e .htaccess (unica cartella esposta)
 config/     dependencies.php (DI e settings), middleware.php, routes.php
 src/        Controllers, Services, Middleware
-bin/        cron-master, seed-first-superadmin, send-notifications, ...
+bin/        cron-master, seed-first-superadmin, seed-first-admin, send-notifications, ...
 sql/        schema di installazione pulita
 resources/  template delle email (it + en/) e catalogo di traduzione (lang/en.php)
 vendor-extra/  dompdf, fatturapa, fakerphp (librerie non gestite da Composer)

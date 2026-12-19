@@ -109,6 +109,20 @@ class AccessService
     }
 
     /**
+     * Gestione della piattaforma (anagrafica company, lingua/valuta, pannello Cron):
+     * SuperAdmin nel SaaS; in modalità standalone (una sola company, nessun SuperAdmin) l'Admin.
+     * Non estende la visibilità dei dati: per quella resta valido isSuperAdmin().
+     */
+    public function canManagePlatform(array $user): bool
+    {
+        if ($this->isSuperAdmin($user)) {
+            return true;
+        }
+        $groups = array_map('trim', explode(',', $user['group'] ?? ''));
+        return \Geco\Support\Standalone::enabled() && in_array('Admin', $groups, true);
+    }
+
+    /**
      * Controlla se l'utente può accedere a una risorsa generica per tipo.
      * Usato da TaskController, IssueController, ClientController, ecc.
      */

@@ -113,6 +113,30 @@ If SMTP is configured, an email arrives with the link to choose the password;
 otherwise the link is **printed to the terminal** (valid 24 hours). The command
 is idempotent: it refuses to run again if a SuperAdmin already exists.
 
+### 4b. Standalone installation (single company, no SuperAdmin)
+
+For a company using GECO only for itself there is no need for a SuperAdmin or a
+SaaS platform. Set `STANDALONE=1` in `.env` and, **instead of** the step above, run
+(once):
+
+```
+php bin/seed-first-admin.php <usr_id> "<name>" <email> "<company name>" [--lingua=it|en] [--piva=...] [--pec=...] [--valuta=EUR|USD]
+```
+
+Italian companies (default) require VAT number and PEC. The command creates the only
+company and its Admin (first-access link by email or printed to the terminal).
+
+In standalone mode the Admin edits the company registry, language/currency and uses the
+**Cron** panel; creating other companies, subscription invoices and seat limits are
+disabled.
+
+**Switching mode.** `STANDALONE` is an installation mode, not a data one: if the database
+already holds more than one company or a SuperAdmin, the application **refuses to start**
+(HTTP 503, details in the server log).
+- *SaaS → standalone*: not an in-place switch; export the data and reinstall.
+- *Standalone → SaaS*: remove `STANDALONE` from `.env` and add the SuperAdmin with
+  `php bin/seed-first-superadmin.php`.
+
 ## 5. Frontend
 
 ```
