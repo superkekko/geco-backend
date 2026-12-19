@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Geco\Services;
 
 use DateTime;
+use MeekroDB;
 
 /**
  * Verifica se una data è festiva usando l'API date.nager.at.
@@ -16,7 +17,10 @@ class HolidayService
     private array $cache = [];
     private string $cacheDir;
 
-    public function __construct(string $cacheDir = '')
+    /** @var array<int, array{paese:string, days:string[], recurring:string[]}> */
+    private array $sites = [];
+
+    public function __construct(string $cacheDir = '', private readonly ?MeekroDB $db = null)
     {
         $this->cacheDir = $cacheDir ?: __DIR__ . '/../../var/cache/holidays';
         if (!is_dir($this->cacheDir)) {
@@ -24,8 +28,44 @@ class HolidayService
         }
     }
 
-    public function isHoliday(DateTime $date, string $countryCode = 'IT'): int
+    /**
+     * Festività di una sede della company (inserite a mano): date singole e ricorrenti (ogni anno).
+     * Con $siteId il paese della sede sostituisce $countryCode.
+     */
+    private function site(int $siteId): ?array
     {
+        if ($this->db === null) {
+            return null;
+        }
+        if (!array_key_exists($siteId, $this->sites)) {
+            $site = $this->db->queryFirstRow('SELECT paese FROM company_site WHERE id = %i', $siteId);
+            if (!$site) {
+                $this->sites[$siteId] = null;
+            } else {
+                $days = $recurring = [];
+                foreach ($this->db->query('SELECT data, ricorrente FROM company_site_holiday WHERE site_id = %i', $siteId) as $h) {
+                    $days[] = (string) $h['data'];
+                    if ((int) $h['ricorrente'] === 1) {
+                        $recurring[] = substr((string) $h['data'], 5); // m-d
+                    }
+                }
+                $this->sites[$siteId] = ['paese' => (string) $site['paese'], 'days' => $days, 'recurring' => $recurring];
+            }
+        }
+        return $this->sites[$siteId];
+    }
+
+    public function isHoliday(DateTime $date, string $countryCode = 'IT', ?int $siteId = null): int
+    {
+        if ($siteId !== null && ($site = $this->site($siteId)) !== null) {
+            if ($date->format('N') >= 6
+                || in_array($date->format('Y-m-d'), $site['days'], true)
+                || in_array($date->format('m-d'), $site['recurring'], true)) {
+                return 1;
+            }
+            $countryCode = $site['paese'];
+        }
+
         $year      = (int) $date->format('Y');
         $dateStr   = $date->format('Y-m-d');
         $dayOfWeek = (int) $date->format('N'); // 6=Sat, 7=Sun

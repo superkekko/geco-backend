@@ -46,7 +46,7 @@ class UserService
         $rows = $this->db->query(
             "SELECT id, usr_id, name, email, gruppo, valid,
                     notification_mail, lang, company_id, 
-                    costo, sede, ore_lav, ferie_annuali, permessi_annuali, dashboard_default, tms_upd
+                    costo, sede, site_id, ore_lav, ferie_annuali, permessi_annuali, dashboard_default, tms_upd
              FROM user $where
              ORDER BY name ASC
              $limitSql",
@@ -64,7 +64,7 @@ class UserService
         $user = $this->db->queryFirstRow(
             "SELECT id, usr_id, name, email, gruppo, valid,
                     notification_mail, lang, company_id, 
-                    costo, sede, ore_lav, ferie_annuali, permessi_annuali, dashboard_default
+                    costo, sede, site_id, ore_lav, ferie_annuali, permessi_annuali, dashboard_default
              FROM user WHERE id = %i AND company_id = %i",
             $id, $companyId
         );
@@ -138,6 +138,14 @@ class UserService
 
         $gruppoStr = $this->normalizeGroups($data['gruppo'] ?? []);
 
+        $site = null;
+        if (!empty($data['site_id'])) {
+            $site = $this->resolveSite((int) $data['site_id'], (int) $currentUser['company_id']);
+            if (!$site) {
+                return ['success' => false, 'message' => 'Sede non valida', 'data' => null];
+            }
+        }
+
         $this->db->insert('user', [
             'usr_id'                  => $data['usr_id'],
             'name'                    => trim($data['name']),
@@ -152,7 +160,8 @@ class UserService
             'ore_lav'                 => $this->nullableFloat($data['ore_lav'] ?? null),
             'ferie_annuali'           => $this->nullableFloat($data['ferie_annuali'] ?? null),
             'permessi_annuali'        => $this->nullableFloat($data['permessi_annuali'] ?? null),
-            'sede'                    => $data['sede'] ?? null,
+            'sede'                    => $site ? $site['nome'] . ' (' . $site['paese'] . ')' : ($data['sede'] ?? null),
+            'site_id'                 => $site ? (int) $site['id'] : null,
             'read_notification_time'  => date('Y-m-d H:i:s'),
             'push_notification_time'  => date('Y-m-d H:i:s'),
         ]);
@@ -215,6 +224,18 @@ class UserService
         foreach (['email', 'lang', 'sede', 'notification_mail'] as $f) {
             if (array_key_exists($f, $data)) {
                 $fields[$f] = $data[$f];
+            }
+        }
+        if (array_key_exists('site_id', $data)) {
+            if ($data['site_id'] === null || $data['site_id'] === '' || $data['site_id'] === 0) {
+                $fields['site_id'] = null; // scollegata: resta il testo "sede" (paese)
+            } else {
+                $site = $this->resolveSite((int) $data['site_id'], (int) $existing['company_id']);
+                if (!$site) {
+                    return ['success' => false, 'message' => 'Sede non valida', 'data' => null];
+                }
+                $fields['site_id'] = (int) $site['id'];
+                $fields['sede']    = $site['nome'] . ' (' . $site['paese'] . ')';
             }
         }
         foreach (['costo', 'ore_lav', 'ferie_annuali', 'permessi_annuali'] as $f) {
@@ -351,6 +372,11 @@ class UserService
                 "SELECT * FROM user_skill WHERE user_id = %i AND tipologia = 'skill'", $employeeId
             ),
         ];
+    }
+
+    private function resolveSite(int $siteId, int $companyId): ?array
+    {
+        return $this->db->queryFirstRow('SELECT id, nome, paese FROM company_site WHERE id = %i AND company_id = %i', $siteId, $companyId) ?: null;
     }
 
     public function createSkill(string $usrId, string $tipologia, array $data): array
