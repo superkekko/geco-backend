@@ -91,6 +91,11 @@ class CompanyService
 
     public function create(array $data, array $user): array
     {
+        // Standalone: una sola company (quella creata da bin/seed-first-admin.php)
+        if (\Geco\Support\Standalone::enabled() && (int) $this->db->queryFirstField('SELECT COUNT(*) FROM company') > 0) {
+            return ['success' => false, 'message' => 'In modalità standalone esiste una sola company', 'data' => null];
+        }
+
         // L'utente amministratore indicato non deve già esistere
         $dup = $this->db->queryFirstField('SELECT COUNT(1) FROM user WHERE usr_id = %s', $data['reference_user']);
         if ($dup > 0) {
@@ -157,7 +162,9 @@ class CompanyService
             ]);
 
             // Prima fattura di abbonamento (periodo mensile/annuale in base a bill_type)
-            $this->createSubscriptionInvoice($this->findById($companyId), $user['usr_id']);
+            if (!\Geco\Support\Standalone::enabled()) {
+                $this->createSubscriptionInvoice($this->findById($companyId), $user['usr_id']);
+            }
 
             $this->db->commit();
         } catch (\Throwable $e) {

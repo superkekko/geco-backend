@@ -7,6 +7,7 @@ declare(strict_types=1);
 // Per aggiungere un messaggio: inserire qui l'italiano così com'è nel codice e la traduzione.
 return [
     'exact' => [
+        'In modalità standalone esiste una sola company' => 'In standalone mode there is only one company',
         'Da \'{a}\' si può passare solo a: {b}' => 'From \'{a}\' you can only move to: {b}',
         'Stato \'{s}\' non valido' => 'Invalid status \'{s}\'',
         'Bozza' => 'Draft', 'Confermata' => 'Confirmed', 'Inviata' => 'Sent', 'Pagata' => 'Paid', 'Annullata' => 'Cancelled',

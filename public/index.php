@@ -60,6 +60,22 @@ if (($_ENV['AUTO_MIGRATE'] ?? '1') !== '0') {
     }
 }
 
+// Modalità standalone (STANDALONE=1): solo su un database mono-company senza SuperAdmin.
+// Su un'installazione SaaS l'app non si avvia (per passare a standalone: esportare i dati e reinstallare).
+if (\Geco\Support\Standalone::enabled()) {
+    $standaloneError = \Geco\Support\Standalone::verify($container->get(MeekroDB::class));
+    if ($standaloneError !== null) {
+        error_log('GECO: ' . $standaloneError . ' — avvio rifiutato. Rimuovere STANDALONE dal .env oppure reinstallare.');
+        http_response_code(503);
+        header('Content-Type: application/json');
+        $en = stripos($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '', 'en') === 0;
+        echo json_encode(['error' => $en
+            ? 'Invalid configuration: STANDALONE mode on a SaaS database (check the server log)'
+            : 'Configurazione non valida: modalità STANDALONE su un database SaaS (controllare il log del server)']);
+        exit;
+    }
+}
+
 // Crea l'app con il container
 AppFactory::setContainer($container);
 $app = AppFactory::create();

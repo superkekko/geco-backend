@@ -528,8 +528,8 @@ class UserService
     // ---------------------------------------------------------------
     public function hasSeatAvailable(array $user): bool
     {
-        // SuperAdmin e company 0 non hanno limiti
-        if ($user['company_id'] === 0) {
+        // SuperAdmin e company 0 non hanno limiti; in standalone non ci sono posti da vendere
+        if ($user['company_id'] === 0 || \Geco\Support\Standalone::enabled()) {
             return true;
         }
 
