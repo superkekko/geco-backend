@@ -7,6 +7,7 @@ declare(strict_types=1);
 // Per aggiungere un messaggio: inserire qui l'italiano così com'è nel codice e la traduzione.
 return [
     'exact' => [
+        'In modalità standalone esiste una sola company' => 'In standalone mode there is only one company',
         'Il nome della sede è obbligatorio' => 'The site name is required',
         'Il nome della sede non può superare 100 caratteri' => 'The site name cannot exceed 100 characters',
         'Il paese deve essere un codice di 2 lettere (es. IT)' => 'The country must be a 2-letter code (e.g. IT)',

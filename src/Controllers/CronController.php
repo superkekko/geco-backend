@@ -25,7 +25,7 @@ class CronController extends BaseController
     public function index(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $user = $this->currentUser($request);
-        if (!$this->accessService->isSuperAdmin($user)) {
+        if (!$this->accessService->canManagePlatform($user)) {
             return $this->forbidden($response);
         }
 
@@ -36,7 +36,7 @@ class CronController extends BaseController
     public function update(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $user = $this->currentUser($request);
-        if (!$this->accessService->isSuperAdmin($user)) {
+        if (!$this->accessService->canManagePlatform($user)) {
             return $this->forbidden($response);
         }
 
@@ -50,7 +50,7 @@ class CronController extends BaseController
     public function run(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $user = $this->currentUser($request);
-        if (!$this->accessService->isSuperAdmin($user)) {
+        if (!$this->accessService->canManagePlatform($user)) {
             return $this->forbidden($response);
         }
 

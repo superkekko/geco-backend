@@ -33,6 +33,10 @@ class CronService
 
     public function listJobs(): array
     {
+        // In modalità standalone non ci sono fatture di abbonamento SaaS: il job non è mostrato né eseguito
+        if (\Geco\Support\Standalone::enabled()) {
+            return $this->db->query("SELECT * FROM cron WHERE job_key <> 'generate-saas-invoices' ORDER BY descrizione ASC");
+        }
         return $this->db->query('SELECT * FROM cron ORDER BY descrizione ASC');
     }
 

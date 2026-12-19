@@ -17,6 +17,9 @@ class CompanyController extends BaseController
     // fatturazione verso il gestore SaaS, non di gestione della company.
     private const BILLING_FIELDS = ['importo', 'sconto', 'seats'];
 
+    // Piano di abbonamento SaaS: non modificabile nemmeno dall'Admin standalone
+    private const PLAN_FIELDS = ['importo', 'sconto', 'seats', 'spazio', 'bill_type', 'stato'];
+
     // Unici campi che un Admin (non SuperAdmin) può modificare: le
     // impostazioni fiscali usate per generare le PROPRIE fatture/FatturaPA.
     // Tutto il resto — anagrafica (nome, P.IVA, sede, PEC, ...) e piano di
@@ -114,7 +117,12 @@ class CompanyController extends BaseController
         // Un Admin (non SuperAdmin) può modificare SOLO le impostazioni
         // fiscali — tutto il resto viene scartato qui, non solo in UI, così
         // un body manomesso o un client desincronizzato non bypassano nulla.
-        if (!$this->accessService->isSuperAdmin($user)) {
+        if ($this->accessService->isSuperAdmin($user)) {
+            // tutto
+        } elseif ($this->accessService->canManagePlatform($user)) {
+            // Standalone: l'Admin gestisce anagrafica e impostazioni, ma non esiste un piano di abbonamento
+            $body = array_diff_key($body, array_flip(self::PLAN_FIELDS));
+        } else {
             $body = array_intersect_key($body, array_flip(self::FISCAL_FIELDS_EDITABLE_BY_ADMIN));
         }
 
