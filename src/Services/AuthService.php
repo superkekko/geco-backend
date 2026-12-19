@@ -365,6 +365,10 @@ class AuthService
             // Profilo della company (lingua dei documenti, valuta, fatturazione SDI): serve al frontend
             'company_lang'     => $company['lingua'] ?? 'it',
             'company_currency' => $company['valuta'] ?? 'EUR',
+            // Modalità standalone (mono-company): il frontend nasconde i flussi SaaS
+            'standalone'          => \Geco\Support\Standalone::enabled(),
+            'can_manage_platform' => \Geco\Support\Standalone::enabled() && in_array('Admin', array_map('trim', explode(',', (string) $user['gruppo'])), true)
+                || in_array('SuperAdmin', array_map('trim', explode(',', (string) $user['gruppo'])), true),
         ];
     }
 
