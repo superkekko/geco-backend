@@ -332,7 +332,7 @@ class TimesheetService
 
         // Recupera costo e ore lavorative dell'utente
         $userData = $this->db->queryFirstRow(
-            'SELECT costo, ore_lav, sede FROM user WHERE usr_id = %s',
+            'SELECT costo, ore_lav, sede, site_id FROM user WHERE usr_id = %s',
             $userId
         );
 
@@ -365,7 +365,7 @@ class TimesheetService
                 'id_timesheet' => $timesheetId,
                 'user_id'      => $userId,
                 'data'         => $date->format('Y-m-d'),
-                'holiday'      => $this->holidayService->isHoliday($date, $userData['sede'] ?? 'IT'),
+                'holiday'      => $this->holidayService->isHoliday($date, $userData['sede'] ?? 'IT', $userData['site_id'] !== null ? (int) $userData['site_id'] : null),
                 'utente_ins'   => $user['usr_id'],
                 'utente_upd'   => $user['usr_id'],
             ]);
@@ -379,9 +379,9 @@ class TimesheetService
     // ---------------------------------------------------------------
     public function addEntry(int $timesheetId, array $data, array $user): array
     {
-        $sede = $this->db->queryFirstField(
-            'SELECT sede FROM user WHERE usr_id = %s', $user['usr_id']
-        ) ?: 'IT';
+        $u = $this->db->queryFirstRow('SELECT sede, site_id FROM user WHERE usr_id = %s', $user['usr_id']) ?: [];
+        $sede   = $u['sede'] ?? 'IT';
+        $siteId = isset($u['site_id']) ? (int) $u['site_id'] : null;
 
         $this->db->insert('timesheet_detail', [
             'id_timesheet' => $timesheetId,
@@ -390,7 +390,7 @@ class TimesheetService
             // Senza questo la colonna userebbe il DEFAULT 0 anche per una
             // data di weekend/festivo, rompendo l'evidenziazione e i totali
             // per chi aggiunge manualmente una voce in quei giorni.
-            'holiday'      => $this->holidayService->isHoliday(new DateTime($data['data']), $sede),
+            'holiday'      => $this->holidayService->isHoliday(new DateTime($data['data']), $sede ?: 'IT', $siteId),
             'attivita'     => $data['attivita']  ?? null,
             'dettagli'     => $data['dettagli']  ?? null,
             'id_project'   => $this->nullableInt($data['id_project'] ?? null),
@@ -636,9 +636,9 @@ class TimesheetService
     {
         $errors = [];
 
-        $sede = $this->db->queryFirstField(
-            'SELECT sede FROM user WHERE usr_id = %s', $timesh['user_id']
-        ) ?: 'IT';
+        $u = $this->db->queryFirstRow('SELECT sede, site_id FROM user WHERE usr_id = %s', $timesh['user_id']) ?: [];
+        $sede   = $u['sede'] ?? 'IT';
+        $siteId = isset($u['site_id']) ? (int) $u['site_id'] : null;
 
         // Tutti i giorni *lavorativi* del mese (esclusi weekend e festività)
         // devono avere almeno le ore minime richieste. L'elenco dei giorni
@@ -646,7 +646,7 @@ class TimesheetService
         // (HolidayService), non dalle righe presenti in tabella: una riga
         // placeholder di un weekend/festivo può essere stata cancellata
         // dall'utente senza che questo sia un errore di compilazione.
-        $workingDays = $this->workingDaysOf($timesh['period'], $sede);
+        $workingDays = $this->workingDaysOf($timesh['period'], $sede ?: 'IT', $siteId);
 
         $hoursByDay = [];
         foreach ($this->db->query(
@@ -696,7 +696,7 @@ class TimesheetService
     // Elenco (Y-m-d) dei giorni lavorativi (esclusi weekend e festività) nel
     // mese di $period, per il paese $sede — stesso calcolo usato in
     // generate() per decidere quali righe marcare come holiday=1.
-    private function workingDaysOf(string $period, string $sede): array
+    private function workingDaysOf(string $period, string $sede, ?int $siteId = null): array
     {
         $start = new DateTime(date('Y-m-01', strtotime($period)));
         $end   = new DateTime(date('Y-m-t', strtotime($period)));
@@ -705,7 +705,7 @@ class TimesheetService
 
         $days = [];
         foreach ($range as $date) {
-            if (!$this->holidayService->isHoliday($date, $sede)) {
+            if (!$this->holidayService->isHoliday($date, $sede, $siteId)) {
                 $days[] = $date->format('Y-m-d');
             }
         }

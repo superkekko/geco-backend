@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use DI\ContainerBuilder;
-use Geco\Services\{AccessService,AuthService,ClientService,CompanyService,CronService,DashboardService,EmployeeService,AuditService,EventService,ExportService,FileService,HolidayService,ImportService,InvoiceService,InvoicePdfService,InvoiceXmlService,IssueService,MailService,ProjectForecastService,ProjectService,QuotationService,ScheduleService,StatusService,TaskService,TimesheetService,TimesheetExportService,UserService};
-use Geco\Controllers\{AuditController,AuthController,ClientController,CompanyController,CronController,DashboardController,EmployeeController,ExportImportController,FileController,InvoiceController,IssueController,NotificationController,ProjectController,QuotationController,ScheduleController,StatusController,TaskController,TimesheetController,UserController};
+use Geco\Services\{AccessService,AuthService,ClientService,CompanyService,CronService,DashboardService,EmployeeService,AuditService,EventService,ExportService,FileService,HolidayService,ImportService,InvoiceService,InvoicePdfService,InvoiceXmlService,IssueService,MailService,ProjectForecastService,ProjectService,QuotationService,ScheduleService,SiteService,StatusService,TaskService,TimesheetService,TimesheetExportService,UserService};
+use Geco\Controllers\{AuditController,AuthController,ClientController,CompanyController,CronController,DashboardController,EmployeeController,ExportImportController,FileController,InvoiceController,IssueController,NotificationController,ProjectController,QuotationController,ScheduleController,SiteController,StatusController,TaskController,TimesheetController,UserController};
 use Monolog\Handler\RotatingFileHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -100,7 +100,7 @@ return function (ContainerBuilder $containerBuilder): void {
             }
         },
 
-        HolidayService::class  => fn() => new HolidayService(__DIR__ . '/../var/cache/holidays'),
+        HolidayService::class  => fn(ContainerInterface $c) => new HolidayService(__DIR__ . '/../var/cache/holidays', $c->get(MeekroDB::class)),
         AccessService::class   => fn(ContainerInterface $c) => new AccessService($c->get(MeekroDB::class)),
         MailService::class     => fn(ContainerInterface $c) => new MailService($c->get(LoggerInterface::class), $c->get('settings'), $c->get(MeekroDB::class)),
         EventService::class    => fn(ContainerInterface $c) => new EventService($c->get(MeekroDB::class)),
@@ -109,6 +109,7 @@ return function (ContainerBuilder $containerBuilder): void {
         AuthService::class     => fn(ContainerInterface $c) => new AuthService($c->get(MeekroDB::class), $c->get(LoggerInterface::class), $c->get('settings'), $c->get(MailService::class)),
         ProjectForecastService::class => fn(ContainerInterface $c) => new ProjectForecastService($c->get(MeekroDB::class)),
         ProjectService::class  => fn(ContainerInterface $c) => new ProjectService($c->get(MeekroDB::class), $c->get(AccessService::class), $c->get(ProjectForecastService::class)),
+        SiteService::class     => fn(ContainerInterface $c) => new SiteService($c->get(MeekroDB::class)),
         StatusService::class   => fn(ContainerInterface $c) => new StatusService($c->get(MeekroDB::class)),
         TaskService::class     => fn(ContainerInterface $c) => new TaskService($c->get(MeekroDB::class), $c->get(AccessService::class), $c->get(StatusService::class)),
         IssueService::class    => fn(ContainerInterface $c) => new IssueService($c->get(MeekroDB::class), $c->get(AccessService::class), $c->get(StatusService::class)),
@@ -130,6 +131,7 @@ return function (ContainerBuilder $containerBuilder): void {
 
         AuthController::class      => fn(ContainerInterface $c) => new AuthController($c->get(AuthService::class), $c->get(AuditService::class)),
         ProjectController::class   => fn(ContainerInterface $c) => new ProjectController($c->get(ProjectService::class), $c->get(ProjectForecastService::class), $c->get(AccessService::class), $c->get(EventService::class)),
+        SiteController::class      => fn(ContainerInterface $c) => new SiteController($c->get(SiteService::class), $c->get(AccessService::class)),
         StatusController::class    => fn(ContainerInterface $c) => new StatusController($c->get(StatusService::class), $c->get(AccessService::class)),
         TaskController::class      => fn(ContainerInterface $c) => new TaskController($c->get(TaskService::class), $c->get(AccessService::class), $c->get(EventService::class)),
         IssueController::class     => fn(ContainerInterface $c) => new IssueController($c->get(IssueService::class), $c->get(AccessService::class), $c->get(EventService::class)),
